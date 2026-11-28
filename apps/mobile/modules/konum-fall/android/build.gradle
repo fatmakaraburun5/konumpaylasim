@@ -1,0 +1,17 @@
+// Faz 13: düşme algılama (SensorManager, HandlerThread) köprüsü (yerel Expo modülü).
+// [Varsayım] Bu ortamda Android SDK yok: derlenmedi; ilk development build'de doğrulanmalı.
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.konumfall'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.konumfall"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+}

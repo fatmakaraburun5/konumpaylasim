@@ -16,6 +16,7 @@ import {
   isOnBreak,
   MINUTE,
   planLiveActivity,
+  POWER_SAVER_POLICY,
   selectSessions,
   uuidV4,
   type LiveEndReason,
@@ -32,6 +33,7 @@ import { liveEtaStore } from '../state/liveEtaStore';
 import { shareHistoryStore } from '../state/shareHistoryStore';
 import { sharingStore } from '../state/sharingStore';
 import { liveSink } from './live/liveActivityBridge';
+import { powerSaverActiveNow } from '../state/powerSaverStore';
 import { saveAvatar } from './widgets/widgetBridge';
 import { downloadWidgetAvatar } from './widgets/widgetAvatarFiles';
 
@@ -77,6 +79,8 @@ function avatarKeyFor(uid: UserId, url: string | null): string | null {
   if (!url) return null;
   const have = avatarReady.get(uid);
   if (have !== undefined) return have;
+  // Faz 13: Düşük Pil Tasarruf Modu'nda zorunlu olmayan indirme ertelenir (baş harfler gösterilir; sonra denenir).
+  if (powerSaverActiveNow()) return null;
   avatarReady.set(uid, null);
   void (async () => {
     const local = await downloadWidgetAvatar(`live_${uid}`, url);
@@ -163,7 +167,11 @@ export function startF12Services(uid: UserId, deps: F12Deps): () => void {
   unsubs.push(breakStore.subscribe(() => void syncLiveActivity()));
   unsubs.push(liveEtaStore.subscribe(() => void syncLiveActivity()));
   unsubs.push(friendsStore.subscribe(() => void syncLiveActivity()));
+  let beat = 0;
   const pulse = setInterval(() => {
+    // Faz 13: tasarruf modunda nabız 2 dk'ya seyrekleşir (sayaç yerelde akmaya devam eder).
+    beat++;
+    if (powerSaverActiveNow() && beat % Math.round(POWER_SAVER_POLICY.livePulseMs / PULSE_MS) !== 0) return;
     breakStore.getState().tick();
     void syncLiveActivity();
   }, PULSE_MS);

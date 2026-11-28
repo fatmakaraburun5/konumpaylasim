@@ -40,6 +40,7 @@ import { isF5PushType } from './f5Push';
 import { isF7PushType } from './f7Push';
 import { isF9PushType } from './f9Push';
 import { configureF9Categories, configureF9Channels } from './safeReturnNotifications';
+import { configureFallCategory } from './fallNotifications';
 import {
   ACTION_EXTEND,
   CHANNELS,
@@ -174,6 +175,10 @@ async function doConfigure(): Promise<void> {
       if (isF9PushType(type) || type === 'safe_return_local') {
         return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false };
       }
+      // Faz 13: "İyi misin?" yerel bildirimi — önde tam ekran kart zaten açık: afiş yok, ses/titreşim alarmdan.
+      if (type === 'fall_check_local') {
+        return { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
+      }
       if (isF4PushType(type)) {
         const isSos = type === 'sos';
         return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: isSos || type === 'sos_resolved', shouldSetBadge: false, ...(isSos ? { priority: Notifications.AndroidNotificationPriority.MAX } : {}) };
@@ -236,6 +241,8 @@ async function doConfigure(): Promise<void> {
   }
   // Faz 9: Güvenli Dönüş "Güvende misin?" kategorisi (Güvendeyim / +15 dk; safeReturnActions).
   await configureF9Categories().catch(() => undefined);
+  // Faz 13: düşme "İyi misin?" kategorisi (İyiyim / Yardım İste; fallNotifications).
+  await configureFallCategory().catch(() => undefined);
 }
 
 /** Planlanan (ya da teslim edilmiş) bildirimlerin `prompt_at` değerleri; -1 = önceki çalıştırmadan, anı bilinmiyor. */

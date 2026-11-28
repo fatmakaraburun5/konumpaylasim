@@ -79,6 +79,8 @@ export interface AdaptiveContext {
   isCharging: boolean | null;
   /** Always / ACCESS_BACKGROUND_LOCATION var mı (core `nextPermissionStep(...).canUseGeofence`). */
   canUseGeofence: boolean;
+  /** Faz 13: Düşük Pil Tasarruf Modu açık (core `selectTrackingPlan({ powerSaver })`). */
+  powerSaver?: boolean;
 }
 
 export type FenceOp = { set: SleepGeofence } | { clear: true } | null;
@@ -121,6 +123,7 @@ export function stepAdaptive(s: AdaptiveSnapshot, events: readonly MotionEvent[]
     isCharging: ctx.isCharging,
     prevBattery: s.prevBattery ?? undefined,
     canUseGeofence: ctx.canUseGeofence,
+    powerSaver: ctx.powerSaver === true,
   } as const;
   const sendPlan = selectTrackingPlan({ ...base, appPhase: ctx.appPhase });
   const bgPlan = selectTrackingPlan({ ...base, appPhase: 'background' });

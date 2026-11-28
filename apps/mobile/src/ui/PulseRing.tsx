@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, Platform, StyleSheet } from 'react-native';
+import { usePowerSaverActive } from '../state/powerSaverStore';
 
 export interface PulseRingProps {
   size: number;
@@ -17,11 +18,17 @@ const NATIVE_DRIVER = Platform.OS !== 'web';
 
 export function PulseRing({ size, color, scaleTo = 1.7, durationMs = 1_200 }: PulseRingProps) {
   const t = useRef(new Animated.Value(0)).current;
+  // Faz 13: Düşük Pil Tasarruf Modu'nda nabız döngüsü durur; halka sabit (yarı saydam) kalır.
+  const saver = usePowerSaverActive();
   useEffect(() => {
+    if (saver) {
+      t.setValue(0.35);
+      return;
+    }
     const loop = Animated.loop(Animated.timing(t, { toValue: 1, duration: durationMs, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE_DRIVER }));
     loop.start();
     return () => loop.stop();
-  }, [t, durationMs]);
+  }, [t, durationMs, saver]);
   return (
     <Animated.View
       pointerEvents="none"

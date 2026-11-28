@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Faz 13: 50 Hz örnekleme için (Android 12+ 200 Hz üstü kısıtı; 50 Hz izin gerektirmez, bildirim amaçlı). -->
+  <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
+  <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
+</manifest>

@@ -47,6 +47,7 @@ import {
   type SosResolveRequestSchema,
   type SosSafeReturnInfo,
   type SosSendRequestSchema,
+  type SosFallInfo,
   type SosSendResponse,
   type SosUpdateRequestSchema,
   type PermissionGrantDoc,
@@ -222,7 +223,10 @@ export async function emergencyContactsSet(
 // sos_send
 // ---------------------------------------------------------------------------
 
-export async function sosSend(ctx: CallCtx, data: z.output<typeof SosSendRequestSchema>, deps: SosDeps = {}): Promise<SosSendResponse> {
+/** Faz 13 alanları (`origin`, `fall`) eski çağıranlar için isteğe bağlı (şema varsayılanı 'manual'). */
+type SosSendData = Omit<z.output<typeof SosSendRequestSchema>, 'origin' | 'fall'> & Partial<Pick<z.output<typeof SosSendRequestSchema>, 'origin' | 'fall'>>;
+
+export async function sosSend(ctx: CallCtx, data: SosSendData, deps: SosDeps = {}): Promise<SosSendResponse> {
   const send = deps.send ?? sendPushToUser;
   const now = ctx.now;
   const location = clampLocation(data.location, now);
@@ -241,6 +245,8 @@ export async function sosSend(ctx: CallCtx, data: z.output<typeof SosSendRequest
       battery_pct: data.battery_pct ?? null,
       is_charging: data.is_charging ?? null,
       route: data.route ? { destination_label: data.route.destination_label ?? null, eta_s: data.route.eta_s, distance_m: data.route.distance_m } : null,
+      // Faz 13: düşme algılama (istemci yalnızca 'manual' | 'fall' gönderebilir).
+      ...(data.origin === 'fall' ? { origin: 'fall' as const, fall: data.fall ?? { reason: 'timeout' as const, detected_at: now } } : {}),
     });
     writeRateLimit(tx, rate, HOUR);
     const sos = toSosAlert(opened.doc);
@@ -261,6 +267,8 @@ export interface SosOpenInput {
   /** Faz 9: `safe_return` = Güvenli Dönüş sunucu alarmı (yoksa elle SOS; alan yazılmaz). */
   origin?: SosOrigin;
   safe_return?: SosSafeReturnInfo | null;
+  /** Faz 13: yalnızca `origin: 'fall'`. */
+  fall?: SosFallInfo | null;
   message?: string;
   /** Göç izni kimlere yazılabilir (bkz. `sosAudience`). */
   canMigrate?: (id: UserId) => boolean;
@@ -330,6 +338,7 @@ export async function openOrRefreshSos(
       update_count: 0,
       ...common,
       ...(input.origin && input.origin !== 'manual' ? { origin: input.origin, safe_return: input.safe_return ?? null } : {}),
+      ...(input.origin === 'fall' ? { fall: input.fall ? { reason: input.fall.reason, detected_at: Math.min(input.fall.detected_at, now) } : null } : {}),
       purge_at: activePurgeAt(now),
     };
     tx.set(refs.sosAlert(input.newId), doc);

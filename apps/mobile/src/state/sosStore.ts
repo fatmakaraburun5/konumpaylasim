@@ -48,6 +48,7 @@ import {
   type SosAlert,
   type SosLocation,
   type SosRoute,
+  type SosFallInfo,
   type UserId,
 } from '@konum/core';
 import { useStore } from 'zustand';
@@ -97,7 +98,11 @@ export interface SosState {
   error: string | null;
   /** SOS'la başlatılan canlı paylaşımın konum izni olmadığı için başlamadığı acil kişiler (SOS'u yine görürler). */
   liveShareSkipped: UserId[];
-  send(opts?: { route?: SosRoute | null }): Promise<Result<{ sos_id: string }>>;
+  /**
+   * Faz 13: `origin: 'fall'` + `fall` düşme algılamadan; `opId` verilirse sunucu idempotency anahtarı odur (aynı düşme
+   * için yeniden deneme ikinci SOS açmaz).
+   */
+  send(opts?: { route?: SosRoute | null; origin?: 'manual' | 'fall'; fall?: SosFallInfo | null; opId?: string }): Promise<Result<{ sos_id: string }>>;
   /**
    * "Güvendeyim". `sosId` verilirse (Güvenli Dönüş alarmı: SOS'u sunucu açtı, dinleyici henüz getirmemiş olabilir)
    * o SOS sunucuda kapatılır; verilmezse bilinen etkin giden SOS. Hiçbir SOS bilinmiyorsa true (kapatılacak yok).
@@ -450,8 +455,15 @@ export function createSosStore(overrides: Partial<SosStoreDeps> = {}): StoreApi<
           fail(error);
           return { ok: false, error };
         }
-        const opId = deps.newOpId();
-        const req = { op_id: opId, location, ...battery, route: opts?.route ?? null, address: address ? address.slice(0, 200) : null };
+        const opId = opts?.opId ?? deps.newOpId();
+        const req = {
+          op_id: opId,
+          location,
+          ...battery,
+          route: opts?.route ?? null,
+          address: address ? address.slice(0, 200) : null,
+          ...(opts?.origin === 'fall' ? { origin: 'fall' as const, fall: opts.fall ?? null } : {}),
+        };
         let background = 0;
         timer = setTimeout(() => decide(true), SMS_FALLBACK_LIMITS.onlineTimeoutMs);
         for (let attemptNo = 0; ; attemptNo++) {

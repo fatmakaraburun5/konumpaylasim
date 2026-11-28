@@ -58,3 +58,7 @@ export * from './accountSecurity';
 export * from './breakMode';
 export * from './frequentContacts';
 export * from './liveActivity';
+// Faz 13: düşme algılama, "İyi misin? (15 sn)" geri sayımı, Düşük Pil Tasarruf Modu
+export * from './fallDetection';
+export * from './fallAlert';
+export * from './powerSaver';

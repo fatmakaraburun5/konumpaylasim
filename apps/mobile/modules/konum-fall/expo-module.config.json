@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["KonumFallModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.konumfall.KonumFallModule"]
+  }
+}

@@ -155,6 +155,11 @@ export interface TrackingPlanInput {
    * Varsayılan true.
    */
   canUseGeofence?: boolean;
+  /**
+   * Faz 13: Düşük Pil Tasarruf Modu açık (core `powerSaver.ts`). Pil bandı en az 'low' olur (kritik korunur, şarj
+   * tasarrufu iptal eder) ve sabitken ön planda da en seyrek aralık kullanılır.
+   */
+  powerSaver?: boolean;
 }
 
 export interface TrackingPlan {
@@ -187,13 +192,36 @@ function noGeofenceFallback(row: TrackingPlanRow): TrackingPlanRow {
   return { ...row, gps: 'low', osIntervalMs: 5 * M, distanceFilterM: 100, useSleepGeofence: false, significantChanges: true };
 }
 
+/** Faz 13: tasarruf modunda sabit + ön plan satırı (kullanıcı bakıyor ama yer değişmiyor: en seyrek). */
+const SAVER_STATIONARY_FG: TrackingPlanRow = Object.freeze({
+  gps: 'low',
+  osIntervalMs: 60 * S,
+  distanceFilterM: 30,
+  deferMs: 0,
+  sendMinIntervalMs: 2 * M,
+  heartbeatMs: 5 * M,
+  useSleepGeofence: false,
+  significantChanges: false,
+});
+
+/** Faz 13: tasarruf modunda etkin pil bandı. */
+export function saverBand(band: BatteryBand, powerSaver: boolean | undefined): BatteryBand {
+  return powerSaver && band === 'normal' ? 'low' : band;
+}
+
 export function selectTrackingPlan(input: TrackingPlanInput): TrackingPlan {
-  const battery = batteryBand(input.batteryPct, input.isCharging, input.prevBattery);
+  const battery = saverBand(batteryBand(input.batteryPct, input.isCharging, input.prevBattery), input.powerSaver);
   if (!input.hasActiveOutgoingShare) {
     return { active: false, row: OFF_ROW, motion: input.motion, appPhase: input.appPhase, battery, reason: 'off:no_share', profile: TRACKING_PROFILES.off };
   }
   let row = TRACKING_MATRIX[input.motion][input.appPhase][battery];
   let reason = `${input.appPhase}/${input.motion}/${battery}`;
+  if (input.powerSaver && battery === 'low' && input.motion === 'stationary' && input.appPhase === 'foreground') {
+    row = SAVER_STATIONARY_FG;
+    reason += ':saver';
+  } else if (input.powerSaver && battery !== 'charging') {
+    reason += ':saver';
+  }
   if (input.canUseGeofence === false && row.useSleepGeofence) {
     row = noGeofenceFallback(row);
     reason += ':no_geofence';

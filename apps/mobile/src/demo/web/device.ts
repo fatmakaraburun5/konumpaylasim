@@ -47,8 +47,33 @@ export function onDemoBatteryChange(l: BatteryListener): () => void {
   return () => batteryListeners.delete(l);
 }
 
+// Faz 13: şarj ve işletim sistemi tasarruf modu benzetimi (bellekte; sayfa yenilenince sıfırlanır).
+let charging = false;
+let osLowPower = false;
+const chargeListeners = new Set<() => void>();
+
+export function demoCharging(): boolean {
+  return charging;
+}
+
+export function demoOsLowPower(): boolean {
+  return osLowPower;
+}
+
+export function setDemoCharging(v: boolean): void {
+  charging = v;
+  for (const l of [...chargeListeners]) l();
+  for (const l of [...batteryListeners]) l(batteryPct);
+}
+
+export function setDemoOsLowPower(v: boolean): void {
+  osLowPower = v;
+  for (const l of [...chargeListeners]) l();
+  for (const l of [...batteryListeners]) l(batteryPct);
+}
+
 export function demoDeviceStatus(): DeviceStatus {
-  return { batteryLevel: batteryPct / 100, isCharging: false };
+  return { batteryLevel: batteryPct / 100, isCharging: charging };
 }
 
 // --- GPS + hareket kipi (Faz 3) ------------------------------------------------------------------

@@ -10,6 +10,7 @@ import { FinalWarning } from '../../src/features/safeReturn/FinalWarning';
 import { startGateServices, startSessionServices } from '../../src/services/sharingCoordinator';
 import { useAuthStore, useNeedsConsent } from '../../src/state/authStore';
 import { onboardingStore, useOnboardingStore } from '../../src/state/onboardingStore';
+import { FallCheckCard } from '../../src/features/fall/FallCheckCard';
 
 /**
  * Kimlik kapısı + oturum servisleri: Firestore/RTDB dinleyicileri, yayın hedefleri → konum takibi,
@@ -85,7 +86,11 @@ export default function MainLayout() {
         <Stack.Screen name="security" />
         {/* Faz 11 */}
         <Stack.Screen name="appearance" />
+        {/* Faz 13 */}
+        <Stack.Screen name="safety-power" />
       </Stack>
+      {/* Faz 13: "İyi misin? (15 sn)" — hangi ekranda olursa olsun en üstte. */}
+      <FallCheckCard />
       <QuickShareSheet />
       <InvisibleRestoreSheet />
       {/* Konum İste: Onayla → süre seçici (bildirimden de açılır). */}

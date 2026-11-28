@@ -118,6 +118,7 @@ import type { LocationEngine } from './LocationEngine';
 import { getBackgroundPermissionsAsync } from './locationPermissions';
 import { tapZoneSamples } from './zoneSampleTap';
 import { f9ExtrasKey, f9Hooks, type F9Extras, type F9Hooks } from './f9Hooks';
+import { evaluatePowerSaver } from '../power/powerSaverRuntime';
 import { recordLastFix } from './lastFix';
 
 export type SampleSource = 'task' | 'watch' | 'heartbeat';
@@ -200,6 +201,11 @@ export interface PipelineDeps {
    * boyunca konum izi oluşmaz); takip ve hedefler olduğu gibi kalır, mola bitince ilk örnek yayınlanır.
    */
   onBreak: (uid: UserId, now: EpochMs) => Promise<boolean>;
+  /**
+   * Faz 13: Düşük Pil Tasarruf Modu (kalıcı, ön planla ortak). `active` → takip en az 'low' bandı; `lastGasp` →
+   * cihaz kapanmadan önce son doğrulanmış konum tek sefer zorla yayınlanır. Verilmezse kapalı.
+   */
+  powerSaver?: (pct: number | null, charging: boolean | null, now: EpochMs) => Promise<{ active: boolean; lastGasp: boolean }>;
 }
 
 /** "Yola çıktı" çağrısı konum hattını en çok bu kadar bekletir. */
@@ -313,6 +319,7 @@ const defaultDeps = (getDeps: () => PipelineDeps): PipelineDeps => ({
   isHeld: isPublishHeld,
   hydrateHold: hydratePublishHold,
   onBreak: breakHoldsPublishing,
+  powerSaver: evaluatePowerSaver,
   batteryShare: batteryShareAllowed,
   lastDepartureAt: async (uid) => {
     const m = await loadMovement();
@@ -386,6 +393,12 @@ export function createSamplePipeline(overrides: Partial<PipelineDeps> = {}): Sam
   };
 }
 
+/** Faz 13: tasarruf modu değerlendirmesi (hata → kapalı; takip normal kalır). */
+async function saverOf(d: PipelineDeps, device: DeviceStatus, now: EpochMs): Promise<{ active: boolean; lastGasp: boolean }> {
+  if (!d.powerSaver) return { active: false, lastGasp: false };
+  return d.powerSaver(batteryPct(device.batteryLevel), device.isCharging, now).catch(() => ({ active: false, lastGasp: false }));
+}
+
 /** Ön planın "şimdi uygula" isteği (yeni hedef, yeni bildirim metni, ön plana dönüş). */
 async function applyStandalone(d: PipelineDeps): Promise<{ applied: boolean; failed: boolean; profileId: TrackingProfileId | null }> {
   await d.hydrateHold();
@@ -395,9 +408,10 @@ async function applyStandalone(d: PipelineDeps): Promise<{ applied: boolean; fai
   const linkTargets = persisted.linkTargets.filter(usableLinkAt(d, now));
   if (!persisted.uid || (targets.length === 0 && linkTargets.length === 0)) return { applied: false, failed: false, profileId: null };
   const device = await d.readDevice();
+  const saver = await saverOf(d, device, now);
   const obs = await d.adaptive.observe({
     events: [],
-    ctx: { now, appPhase: d.appPhase(), batteryPct: batteryPct(device.batteryLevel), isCharging: device.isCharging, canUseGeofence: await d.canUseGeofence() },
+    ctx: { now, appPhase: d.appPhase(), batteryPct: batteryPct(device.batteryLevel), isCharging: device.isCharging, canUseGeofence: await d.canUseGeofence(), powerSaver: saver.active },
     sessionKeys: sessionKeysOf(targets, linkTargets),
     notification: serviceNotificationFor(targets, linkTargets),
     force: true,
@@ -590,9 +604,10 @@ async function processMotion(d: PipelineDeps, event: MotionEvent | { type: 'geof
   }
   const e: MotionEvent = 'at' in event ? event : { type: event.type, at: now };
   const device = await d.readDevice();
+  const saver = await saverOf(d, device, now);
   const obs = await d.adaptive.observe({
     events: [e],
-    ctx: { now, appPhase: d.appPhase(), batteryPct: batteryPct(device.batteryLevel), isCharging: device.isCharging, canUseGeofence: await d.canUseGeofence() },
+    ctx: { now, appPhase: d.appPhase(), batteryPct: batteryPct(device.batteryLevel), isCharging: device.isCharging, canUseGeofence: await d.canUseGeofence(), powerSaver: saver.active },
     sessionKeys: sessionKeysOf(targets, linkTargets),
     notification: serviceNotificationFor(targets, linkTargets),
   });
@@ -600,8 +615,8 @@ async function processMotion(d: PipelineDeps, event: MotionEvent | { type: 'geof
   const cursor = await loadCursor();
   const hb = obs.sendPlan.row.heartbeatMs;
   const heartbeatDue = !cursor.lastPublished || now - cursor.lastPublished.sent_at >= hb - HEARTBEAT_SLACK_MS;
-  const needFix = e.type === 'geofence_exit' || obs.lowBatteryFired.length > 0 || (e.type === 'tick' && heartbeatDue);
-  const carry = { lowBatteryFired: obs.lowBatteryFired, lowBatteryRearmed: obs.lowBatteryRearmed };
+  const needFix = e.type === 'geofence_exit' || obs.lowBatteryFired.length > 0 || saver.lastGasp || (e.type === 'tick' && heartbeatDue);
+  const carry = { lowBatteryFired: obs.lowBatteryFired, lowBatteryRearmed: obs.lowBatteryRearmed, lastGasp: saver.lastGasp };
   const raw = needFix && d.engine.getCurrentSample ? await d.engine.getCurrentSample() : null;
   if (raw) {
     await processSamples(d, [raw], 'heartbeat', carry);
@@ -618,7 +633,7 @@ async function processSamples(
   d: PipelineDeps,
   raws: readonly RawLocationSample[],
   source: SampleSource,
-  carry: { lowBatteryFired?: readonly string[]; lowBatteryRearmed?: readonly string[] } = {},
+  carry: { lowBatteryFired?: readonly string[]; lowBatteryRearmed?: readonly string[]; lastGasp?: boolean } = {},
 ): Promise<void> {
   await d.hydrateBlocks();
   await d.hydrateLinkBlocks();
@@ -684,9 +699,12 @@ async function processSamples(
   }
   const osActivity = d.lastActivity(offset);
   if (osActivity) events.push(osActivity);
+  // Faz 13: tasarruf modu (takip planı) + son nefes (tek sefer zorla yayın).
+  const saver = await saverOf(d, device, now);
+  const lastGasp = saver.lastGasp || carry.lastGasp === true;
   const obs: ObserveResult = await d.adaptive.observe({
     events,
-    ctx: { now, appPhase, batteryPct: pct, isCharging: device.isCharging, canUseGeofence: await d.canUseGeofence() },
+    ctx: { now, appPhase, batteryPct: pct, isCharging: device.isCharging, canUseGeofence: await d.canUseGeofence(), powerSaver: saver.active },
     sessionKeys: sessionKeysOf(targets, linkTargets),
     notification: serviceNotificationFor(targets, linkTargets),
   });
@@ -719,7 +737,7 @@ async function processSamples(
   const f9Key = targets.length ? f9ExtrasKey(f9Extras) : '';
   const noteKey = (noteExtras.note ?? '') + (f9Key ? `#${f9Key}` : '');
   const noteChanged = targets.length > 0 && (cursor.lastNoteKey ?? '') !== noteKey;
-  const force = cursor.lastTargetsKey !== key || needsHeartbeatAnnounce(obs.lastSentHb, plan) || lowFired.length > 0 || noteChanged;
+  const force = cursor.lastTargetsKey !== key || needsHeartbeatAnnounce(obs.lastSentHb, plan) || lowFired.length > 0 || noteChanged || lastGasp;
   const decision = shouldPublish(cursor.lastPublished, { sample: norm.sample, battery_pct: pubPct, activity }, plan.profile, now, force);
   let lastLiveTs = cursor.lastLiveTs;
 

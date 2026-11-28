@@ -120,6 +120,7 @@ import { installF7Guards, resetF7State, startF7Services } from './f7Services';
 import { installF8Guards, onF8Connected, resetF8State, startF8Services } from './f8Services';
 import { onF9Connected, resetF9State, startF9Services } from './f9Services';
 import { resetF12State, startF12Services } from './f12Services';
+import { startF13Services } from './f13Services';
 import { resetF10State, startF10Services } from './f10Services';
 import { resetLocationRequestState, startLocationRequestServices } from './locationRequestServices';
 import { grantsStore, isLocationRevoked } from '../state/grantsStore';
@@ -438,6 +439,20 @@ export function startSessionServices(uid: UserId): () => void {
   // Faz 12: kilit ekranı canlı sayacı, mola, cihazdaki paylaşım geçmişi (sık kişi kısayolları).
   unsubs.push(
     startF12Services(uid, {
+      publishNow: () => {
+        void locationEngine
+          .getCurrentSample()
+          .then((raw) => {
+            if (raw && !disposed && hasLiveTargets()) void handleSamples([raw], 'heartbeat');
+          })
+          .catch(() => undefined);
+      },
+    }),
+  );
+
+  // Faz 13: düşme algılama + "İyi misin? (15 sn)", Düşük Pil Tasarruf Modu (son nefeste tek ölçüm + yayın).
+  unsubs.push(
+    startF13Services(uid, {
       publishNow: () => {
         void locationEngine
           .getCurrentSample()
