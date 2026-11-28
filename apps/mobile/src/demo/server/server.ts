@@ -3379,7 +3379,15 @@ export class DemoServer {
    */
   private sosSendNow(
     uid: UserId,
-    req: { location: SosLocation; battery_pct: number | null; is_charging: boolean | null; route: SosRoute | null; address: string | null },
+    req: {
+      location: SosLocation;
+      battery_pct: number | null;
+      is_charging: boolean | null;
+      route: SosRoute | null;
+      address: string | null;
+      origin?: 'manual' | 'fall';
+      fall?: { reason: 'timeout' | 'help'; detected_at: number } | null;
+    },
     now: EpochMs,
     demoBypassLimit: boolean,
   ): SosSendResponse {
@@ -3428,6 +3436,8 @@ export class DemoServer {
         resolved_at: null,
         acks: {},
         update_count: 0,
+        // Faz 13: düşme kaynaklı uyarı.
+        ...(req.origin === 'fall' ? { origin: 'fall' as const, fall: req.fall ?? { reason: 'timeout' as const, detected_at: now } } : {}),
       };
     }
     this.db.sos[alert.sos_id] = alert;
@@ -3438,7 +3448,7 @@ export class DemoServer {
       sender.visible_since = now;
     }
     const text = sosPushText(alert);
-    const data: Extract<PushData, { type: 'sos' }> = { type: 'sos', sos_id: alert.sos_id, sender_id: uid };
+    const data: Extract<PushData, { type: 'sos' }> = { type: 'sos', sos_id: alert.sos_id, sender_id: uid, ...(alert.origin === 'fall' ? { origin: 'fall' } : {}) };
     for (const r of recipients) {
       this.push(r, { notification: text, data });
       // Demo: bot alıcı birkaç saniye sonra "Gördüm" der.

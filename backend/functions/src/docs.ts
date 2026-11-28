@@ -326,6 +326,8 @@ export function toSosAlert(d: SosAlertDoc | SosAlert): SosAlert {
     update_count: d.update_count ?? 0,
     // Faz 9: yalnızca Güvenli Dönüş alarmında yazılır (eski / elle SOS kaydında alan yok = `manual`).
     ...(d.origin ? { origin: d.origin, safe_return: d.safe_return ? { ...d.safe_return } : null } : {}),
+    // Faz 13: düşme kaynaklı uyarı (neden + an; sensör verisi yok).
+    ...(d.origin === 'fall' ? { fall: d.fall ? { reason: d.fall.reason, detected_at: d.fall.detected_at } : null } : {}),
   };
 }
 

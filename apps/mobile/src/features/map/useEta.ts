@@ -8,6 +8,8 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { geocodeRepo as defaultGeocodeRepo, type AddressResult, type GeocodeRepo } from '../../services/maps/geocodeRepo';
 import { routesRepo as defaultRoutesRepo, type RouteEntry, type RoutesRepo } from '../../services/maps/routesRepo';
+import { POWER_SAVER_POLICY, saverInterval } from '@konum/core';
+import { usePowerSaverActive } from '../../state/powerSaverStore';
 
 /** Rota hedefi: seçili arkadaş ya da bırakılan nokta. */
 export interface EtaTarget {
@@ -56,7 +58,9 @@ export function useRouteEta(
 ): EtaState {
   const appActive = useAppActive();
   const shown = visible && appActive && target !== null;
-  const tick = useTick(shown, EVAL_INTERVAL_MS);
+  // Faz 13: Düşük Pil Tasarruf Modu'nda rota yenilemesi 5 dk'ya seyrekleşir.
+  const saver = usePowerSaverActive();
+  const tick = useTick(shown, saverInterval(saver, EVAL_INTERVAL_MS, POWER_SAVER_POLICY.etaRefreshMs));
   const [state, setState] = useState<EtaState>({ status: 'idle', entry: null });
   const req = useRef(0);
 
@@ -103,7 +107,8 @@ const NO_ADDRESS = 'Adres bilgisi yok';
 export function useAddress(target: EtaTarget | null, visible: boolean, repo: GeocodeRepo = defaultGeocodeRepo): AddressState {
   const appActive = useAppActive();
   const shown = visible && appActive && target !== null;
-  const tick = useTick(shown, EVAL_INTERVAL_MS * 4);
+  const saver = usePowerSaverActive();
+  const tick = useTick(shown, saverInterval(saver, EVAL_INTERVAL_MS * 4, POWER_SAVER_POLICY.addressRefreshMs));
   const [state, setState] = useState<AddressState>({ text: null, pending: false });
   const req = useRef(0);
   const tKey = target?.key ?? null;

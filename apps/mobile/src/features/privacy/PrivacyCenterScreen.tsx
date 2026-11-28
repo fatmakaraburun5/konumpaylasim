@@ -169,6 +169,7 @@ export function PrivacyCenterScreen() {
           <Button title="Görünmez ol / görünürlük" variant="secondary" onPress={() => router.push('/profile')} />
           <Button title="Kişi izinleri (kim neyi görebilir)" variant="secondary" onPress={() => router.push('/friends')} />
           <Button title="Güvenli Dönüş" variant="secondary" onPress={() => router.push('/safe-return')} testID="privacy-safe-return" />
+          <Button title="Düşme algılama ve pil tasarrufu" variant="secondary" onPress={() => router.push('/safety-power')} testID="privacy-safety-power" />
           <Button title="Güvenlik Sözleşmesi ve KVKK" variant="secondary" onPress={() => router.push('/consent')} />
           <Button
             title="Kurulum rehberini yeniden göster"

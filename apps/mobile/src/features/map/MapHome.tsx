@@ -88,6 +88,7 @@ import { PingToast } from '../ping/PingToast';
 import { SosIncomingBanner } from '../sos/SosIncomingBanner';
 import { SosIncomingScreen } from '../sos/SosIncomingScreen';
 import { SosLauncher } from '../sos/SosLauncher';
+import { PowerSaverChip } from '../power/PowerSaverChip';
 import { sosPins, sosRouteFrom } from '../sos/sosModel';
 import { BackgroundPermissionHint } from '../permissions/BackgroundPermissionHint';
 import { activeShareContext } from '../permissions/permissionPlanner';
@@ -601,6 +602,8 @@ export function MapHome() {
         {invisible ? <InvisibleBanner onVisible={openRestoreFlow} /> : null}
         {/* Faz 9: Güvenli Dönüş geri sayımı ve "Neredeyse vardım" bilgisi. */}
         <SafeReturnBanner />
+        {/* Faz 13: Düşük Pil Tasarruf Modu göstergesi (yalnızca açıkken). */}
+        <PowerSaverChip />
         <ApproachToast />
         <SosIncomingBanner alerts={incomingSos} now={incomingNow} />
         {/* Konum İste: "X konumunu paylaşmanı istiyor" → Reddet / Onayla (süre seçici). */}

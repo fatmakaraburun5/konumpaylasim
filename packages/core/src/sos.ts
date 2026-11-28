@@ -19,6 +19,7 @@ import { z } from 'zod';
 import type { UserId } from './model';
 import { formatDistanceTr, formatEtaDuration } from './mapsPolicy';
 import { HOUR, MINUTE, SECOND, type EpochMs } from './time';
+import { fallPushLead, fallPushTitle, type FallSendReason } from './fallAlert';
 
 export const SOS_LIMITS = {
   /** Seçilebilecek en fazla acil durum kişisi. */
@@ -51,8 +52,11 @@ export const SOS_MESSAGE = 'Şu anda olduğum konumda tehlikedeyim';
 export const EMERGENCY_NUMBER = '112';
 
 export type SosStatus = 'active' | 'resolved';
-/** Faz 9: uyarının kaynağı. `safe_return` = Güvenli Dönüş süresi dolunca sunucunun açtığı otomatik alarm. */
-export const SOS_ORIGINS = ['manual', 'safe_return'] as const;
+/**
+ * Faz 9: uyarının kaynağı. `safe_return` = Güvenli Dönüş süresi dolunca sunucunun açtığı otomatik alarm.
+ * Faz 13: `fall` = cihazda düşme algılandı ve 15 sn içinde "İyiyim" denmedi (ya da "Yardım İste").
+ */
+export const SOS_ORIGINS = ['manual', 'safe_return', 'fall'] as const;
 export type SosOrigin = (typeof SOS_ORIGINS)[number];
 
 /** Faz 9: Güvenli Dönüş alarmının özeti (alıcı kartında). Hedef koordinatı YOK. */
@@ -61,6 +65,11 @@ export interface SosSafeReturnInfo {
   destination_name: string;
   duration_min: number;
   due_at: EpochMs;
+}
+/** Faz 13: düşme kaynaklı uyarının özeti (sensör verisi YOK; yalnızca neden + an). */
+export interface SosFallInfo {
+  reason: FallSendReason;
+  detected_at: EpochMs;
 }
 export type SosResolveReason = 'safe' | 'timeout' | 'account_deleted';
 
@@ -107,6 +116,8 @@ export interface SosAlert {
   origin?: SosOrigin;
   /** Faz 9: yalnızca `origin: 'safe_return'`. */
   safe_return?: SosSafeReturnInfo | null;
+  /** Faz 13: yalnızca `origin: 'fall'`. */
+  fall?: SosFallInfo | null;
 }
 
 const uid = z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/);
@@ -148,6 +159,12 @@ export const SosSendRequestSchema = z.object({
   route: SosRouteSchema.nullable().default(null),
   /** İstemcinin önbellekte bildiği adres; yoksa sunucu ters geocode dener (kota dışı, önbellekli). */
   address: z.string().max(200).nullable().default(null),
+  /** Faz 13: düşme algılama (yalnızca istemcinin açabildiği kaynaklar; `safe_return` sunucunundur). */
+  origin: z.enum(['manual', 'fall']).default('manual'),
+  fall: z
+    .object({ reason: z.enum(['timeout', 'help']), detected_at: z.number().int().positive() })
+    .nullable()
+    .default(null),
 });
 export type SosSendRequest = z.input<typeof SosSendRequestSchema>;
 
@@ -204,6 +221,11 @@ export const SosAlertSchema: z.ZodType<SosAlert> = z.object({
     .nullable()
     .optional()
     .catch(undefined),
+  fall: z
+    .object({ reason: z.enum(['timeout', 'help']), detected_at: z.number() })
+    .nullable()
+    .optional()
+    .catch(undefined),
 });
 
 export const SosSendResponseSchema: z.ZodType<SosSendResponse> = z.object({
@@ -250,10 +272,13 @@ export const isSosLocationStale = (loc: Pick<SosLocation, 'timestamp'>, now: Epo
 
 /** Push metni. Ham koordinat İÇERMEZ (bkz. dosya başı). Faz 9: Güvenli Dönüş alarmı kendi başlığıyla. */
 export function sosPushText(
-  a: Pick<SosAlert, 'sender_name' | 'address' | 'location' | 'battery_pct'> & Partial<Pick<SosAlert, 'origin' | 'safe_return' | 'message'>>,
+  a: Pick<SosAlert, 'sender_name' | 'address' | 'location' | 'battery_pct'> & Partial<Pick<SosAlert, 'origin' | 'safe_return' | 'message' | 'fall'>>,
 ): { title: string; body: string } {
   const parts = [a.address ?? 'Adres bulunamadı, konumu görmek için dokun', formatAccuracyTr(a.location.accuracy)];
   if (a.battery_pct !== null) parts.push(`Pil %${a.battery_pct}`);
+  if (a.origin === 'fall') {
+    return { title: fallPushTitle(a.sender_name, a.fall?.reason), body: `${fallPushLead(a.fall?.reason)}. Konum: ${parts.join(' · ')}` };
+  }
   if (a.origin === 'safe_return') {
     const dest = a.safe_return?.destination_name ?? 'hedefine';
     const mins = a.safe_return?.duration_min;

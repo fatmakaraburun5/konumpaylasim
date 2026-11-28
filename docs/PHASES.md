@@ -403,3 +403,16 @@ Ayrıntılar [`PHASE12.md`](PHASE12.md) dosyasındadır. Özet:
 
 Geçiş listesi:
 - [ ] Cihazda: iOS 16.2+ Live Activity + Dynamic Island, Android 13+ canlı bildirim (izinli / izinsiz), mola sonrası kendiliğinden yayın, Görünmez Ol'da kartın anında kalkması.
+
+## Faz 13 (uygulandı)
+
+Ayrıntılar [`PHASE13.md`](PHASE13.md) dosyasındadır. Özet:
+
+| Parça | Ne yapıldı |
+| --- | --- |
+| Düşme algılama | Serbest düşüş + darbe + dönme + hareketsizlik/yön doğrulaması; elden düşen telefon, kalkma, vurma, oturma reddedilir. Yerel modül (Android HandlerThread, iOS arka plan kuyruğu), halka tampon, cooldown. |
+| "İyi misin? (15 sn)" | Tek deterministik durum makinesi; İyiyim → anında iptal; 15 sn / Yardım İste → tek SOS (origin `fall`, aynı op_id), tam konum + adres/harita + pil; çevrimdışı SMS yedeği. |
+| Düşük Pil Tasarruf Modu | %15 (ayarlanabilir) altında otomatik; takip seyrekleşir, harita efektleri / ETA / adres / arka plan işleri kısılır; %3'te son konum tek sefer gönderilir; harita çipi + ayarlar ekranı. |
+
+Geçiş listesi:
+- [ ] Cihazda: yerel modül derlemesi, gerçek düşme/bırakma kayıtlarıyla eşik ayarı, ekran kapalıyken alarm, son nefes paketinin alıcıya ulaşması.

@@ -294,13 +294,13 @@ export function buildPingPush(
  *  - Aynı SOS'un tekrar gönderimi (yeni konum) öncekinin yerine geçer (`tag` / `apns-collapse-id` = sos_id).
  */
 export function buildSosPush(
-  a: Pick<SosAlert, 'sos_id' | 'sender_id' | 'sender_name' | 'address' | 'location' | 'battery_pct'> & Partial<Pick<SosAlert, 'origin' | 'safe_return'>>,
+  a: Pick<SosAlert, 'sos_id' | 'sender_id' | 'sender_name' | 'address' | 'location' | 'battery_pct'> & Partial<Pick<SosAlert, 'origin' | 'safe_return' | 'fall'>>,
   critical: boolean = SOS_CRITICAL_ALERTS,
 ): PushMessage {
   const tag = `sos_${a.sos_id}`;
   // Faz 9: Güvenli Dönüş alarmı kendi başlığıyla ve `origin` ile (eski istemci yok sayar); elle SOS'ta alan yok.
   const data: PushData = { type: 'sos', sos_id: a.sos_id, sender_id: a.sender_id };
-  if (a.origin === 'safe_return') data.origin = 'safe_return';
+  if (a.origin === 'safe_return' || a.origin === 'fall') data.origin = a.origin;
   return {
     notification: sosPushText({ ...a, sender_name: a.sender_name || 'Bir arkadaşın' }),
     data,

@@ -26,6 +26,7 @@ import {
   SOS_MESSAGE,
   sosDirectionsUrl,
   type SosAlert,
+  fallPushLead,
 } from '@konum/core';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useMemo, useState } from 'react';
@@ -72,6 +73,8 @@ export function SosIncomingScreen({ onShowOnMap }: SosIncomingScreenProps) {
   const bg = active ? lightColors.danger : lightColors.live;
   const close = () => sosStore.getState().focus(null);
   const safeReturn = sosOrigin(alert) === 'safe_return';
+  // Faz 13: düşme algılama alarmı (başlık + push metni).
+  const fall = sosOrigin(alert) === 'fall';
   const sr = alert.safe_return ?? null;
 
   const copy = async () => {
@@ -90,7 +93,7 @@ export function SosIncomingScreen({ onShowOnMap }: SosIncomingScreenProps) {
         <ScrollView contentContainerStyle={{ paddingTop: insets.top + spacing.md, paddingBottom: insets.bottom + spacing.lg, paddingHorizontal: spacing.lg, gap: spacing.md }}>
           <View style={styles.row}>
             <Text variant="title" style={[styles.fg, styles.flex, { letterSpacing: 1 }]} accessibilityRole="header">
-              {active ? (safeReturn ? 'GÜVENLİ DÖNÜŞ ALARMI' : 'ACİL DURUM') : 'GÜVENDE'}
+              {active ? (safeReturn ? 'GÜVENLİ DÖNÜŞ ALARMI' : fall ? 'DÜŞME ALARMI' : 'ACİL DURUM') : 'GÜVENDE'}
             </Text>
             <IconButton icon="close" accessibilityLabel="Acil durum kartını kapat" onPress={close} variant="soft" size={40} />
           </View>
@@ -100,7 +103,7 @@ export function SosIncomingScreen({ onShowOnMap }: SosIncomingScreenProps) {
               {alert.sender_name}
             </Text>
             <Text variant="heading" style={styles.fg}>
-              {active ? (safeReturn ? alert.message || sosPushText(alert).title : SOS_MESSAGE) : `${alert.sender_name} güvende olduğunu bildirdi.`}
+              {active ? (safeReturn ? alert.message || sosPushText(alert).title : fall ? `${fallPushLead(alert.fall?.reason)}.` : SOS_MESSAGE) : `${alert.sender_name} güvende olduğunu bildirdi.`}
             </Text>
             {safeReturn && sr ? (
               <Text variant="label" style={styles.fg} testID="sos-incoming-safe-return">
