@@ -1,6 +1,9 @@
 // Faz 12: kilit ekranı canlı sayacının Android karşılığı — süren ("ongoing") canlı bildirim.
 //
-// JS: src/services/live/liveActivityBridge.ts · veri: core `LiveShareContent` JSON'u (v = 1).
+// JS: src/services/live/liveActivityBridge.ts · veri: core `LiveShareContent` JSON'u (v = 1 ya da 2).
+// Faz 14 (v2): tek bildirim üç akışı gösterir (`mode`: share | friend_eta | safe_return). Eylemler içerikteki
+// `actions` listesinden (en çok 2); `detail` (arkadaki akış) genişletilmiş metne eklenir. Güvenli Dönüş son uyarısı
+// (`phase: warning`) kırmızı ve kategori ALARM değil PROGRESS kalır (ses yok; asıl uyarı Faz 9 yerel bildirimidir).
 //
 //  - Kanal `konum_live_share` (IMPORTANCE_LOW: ses / titreşim yok, kilit ekranında görünür).
 //  - Kalan süre: `setUsesChronometer(true) + setChronometerCountDown(true) + setWhen(ends_at)` → sistem kendisi sayar,
@@ -56,6 +59,8 @@ object LiveShareNotification {
   private fun tint(phase: String): Int = when (phase) {
     "expiring" -> Color.parseColor("#F59E0B")
     "paused" -> Color.parseColor("#A16207")
+    "warning" -> Color.parseColor("#DC2626")
+    "arriving" -> Color.parseColor("#16A34A")
     "ended" -> Color.parseColor("#6B7280")
     else -> Color.parseColor("#16A34A")
   }
@@ -78,7 +83,7 @@ object LiveShareNotification {
   fun show(ctx: Context, contentJson: String, dismissAtMs: Long? = null): Boolean {
     if (!enabled(ctx)) return false
     val o = try { JSONObject(contentJson) } catch (e: Exception) { return false }
-    if (o.optInt("v") != 1) return false
+    if (o.optInt("v") !in 1..2) return false
     ensureChannel(ctx)
     val now = System.currentTimeMillis()
     val phase = o.optString("phase", "sharing")
@@ -115,6 +120,9 @@ object LiveShareNotification {
       .setSilent(true)
       .setShowWhen(true)
       .setContentIntent(link(ctx, "open", 1))
+    if (!o.isNull("detail") && o.optString("detail").isNotEmpty()) {
+      b.setStyle(NotificationCompat.BigTextStyle().bigText("${contentText(o, now)}\n${o.optString("detail")}"))
+    }
 
     if (ended) {
       b.setOngoing(false).setAutoCancel(true).setUsesChronometer(false)
@@ -132,13 +140,29 @@ object LiveShareNotification {
         val left = ((endsAt - now).toDouble() / (endsAt - startedAt).toDouble()).coerceIn(0.0, 1.0)
         b.setProgress(1000, (left * 1000).toInt(), false)
       }
-      if (phase == "paused") b.addAction(0, "Devam et", link(ctx, "resume", 2))
-      else b.addAction(0, "Mola 15 dk", link(ctx, "break15", 3))
-      b.addAction(0, "Durdur", link(ctx, "stop", 4))
+      val actions = o.optJSONArray("actions")
+      if (actions != null) {
+        for (i in 0 until minOf(2, actions.length())) {
+          val a = actions.optJSONObject(i) ?: continue
+          b.addAction(0, a.optString("label"), link(ctx, a.optString("id"), 10 + i))
+        }
+      } else {
+        // v1 içerik (Faz 12)
+        if (phase == "paused") b.addAction(0, "Devam et", link(ctx, "resume", 2))
+        else b.addAction(0, "Mola 15 dk", link(ctx, "break15", 3))
+        b.addAction(0, "Durdur", link(ctx, "stop", 4))
+      }
       // Android 16 canlı güncelleme (promoted ongoing): kısa metin durum çubuğu çipinde görünür.
       b.extras.putBoolean(EXTRA_PROMOTED, true)
       // EXTRA_SHORT_CRITICAL_TEXT (API 36); eski sürümler anahtarı yok sayar.
-      b.extras.putString("android.shortCriticalText", if (phase == "paused") "Mola" else endsAt?.let { "${((it - now) / 60_000L).coerceAtLeast(0)} dk" } ?: "∞")
+      b.extras.putString(
+        "android.shortCriticalText",
+        when {
+          phase == "paused" -> "Mola"
+          phase == "warning" -> "Güvende mi?"
+          else -> endsAt?.let { "${((it - now) / 60_000L).coerceAtLeast(0)} dk" } ?: "∞"
+        },
+      )
     }
     return try {
       NotificationManagerCompat.from(ctx).notify(NOTIFICATION_ID, b.build())

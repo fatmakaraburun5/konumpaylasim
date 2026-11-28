@@ -42,7 +42,8 @@ export type IconName =
   | 'flag'
   | 'flip'
   // Faz 11
-  | 'palette';
+  | 'palette'
+  | 'parking';
 
 export interface IconProps {
   name: IconName;
@@ -200,6 +201,12 @@ export function Icon({ name, size = 22, color, strokeWidth = 2 }: IconProps) {
         <>
           <Path d="M4 5h16a1 1 0 011 1v10a1 1 0 01-1 1H9l-4.5 3.5V17H4a1 1 0 01-1-1V6a1 1 0 011-1z" {...common} />
           <Path d="M7.5 10h9M7.5 13h5.5" {...common} />
+        </>
+      )}
+      {name === 'parking' && (
+        <>
+          <Path d="M5 3.5h14a1.5 1.5 0 011.5 1.5v14a1.5 1.5 0 01-1.5 1.5H5A1.5 1.5 0 013.5 19V5A1.5 1.5 0 015 3.5z" {...common} />
+          <Path d="M9.5 17V7.5h3.25a2.75 2.75 0 010 5.5H9.5" {...common} />
         </>
       )}
       {name === 'flag' && (

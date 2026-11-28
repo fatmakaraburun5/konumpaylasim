@@ -1,4 +1,6 @@
 // Faz 12: kilit ekranı canlı sayacı (Live Activity) + Dynamic Island.
+// Faz 14: aynı kart üç akışı çizer (`mode`): paylaşım kalan süresi · arkadaşın varış dakikası · Güvenli Dönüş geri
+// sayımı. Düğmeler içerikteki `actions` listesinden gelir (`konum://live?action=<id>`); `detail` arkadaki akışın satırı.
 //
 // Veri modeli core `liveActivity.ts` ile birebir (snake_case JSON → Codable). Uygulama tarafı aynı adlı
 // `KonumShareAttributes` yapısını modules/konum-widgets/ios/LiveShareBridge.swift içinde tanımlar; ActivityKit iki
@@ -31,7 +33,7 @@ struct KonumShareAttributes: ActivityAttributes {
       var computed_at: Double
     }
     var v: Int
-    var phase: String // sharing | expiring | paused | ended
+    var phase: String // sharing | expiring | paused | warning | arriving | ended
     var ends_at: Double?
     var started_at: Double
     var break_until: Double?
@@ -40,6 +42,15 @@ struct KonumShareAttributes: ActivityAttributes {
     var eta: Eta?
     var title: String
     var subtitle: String
+    // Faz 14 (v2): akış, arkadaki akışın satırı, düğmeler. İsteğe bağlı: v1 içerik de çözülür.
+    struct Action: Codable, Hashable {
+      var id: String
+      var label: String
+      var style: String // default | danger | primary
+    }
+    var mode: String? // share | friend_eta | safe_return
+    var detail: String?
+    var actions: [Action]?
     var at: Double
   }
 
@@ -60,6 +71,8 @@ private extension KonumShareAttributes.ContentState {
     switch phase {
     case "expiring": return Color(hex: "#F59E0B")
     case "paused": return Color(hex: "#A16207")
+    case "warning": return Color(hex: "#DC2626")
+    case "arriving": return Color(hex: "#16A34A")
     case "ended": return Color(hex: "#6B7280")
     default: return WidgetPalette.live
     }
@@ -68,6 +81,34 @@ private extension KonumShareAttributes.ContentState {
   var startDate: Date { Date(timeIntervalSince1970: started_at / 1000) }
   var breakDate: Date? { break_until.map { Date(timeIntervalSince1970: $0 / 1000) } }
   var arriveDate: Date? { eta.map { Date(timeIntervalSince1970: $0.arrive_at / 1000) } }
+  var flow: String { mode ?? "share" }
+  /// v1 içerikte düğme listesi yok: Faz 12 düğmeleri.
+  var buttons: [Action] {
+    if let a = actions { return a }
+    return phase == "paused"
+      ? [Action(id: "resume", label: "Devam et", style: "default"), Action(id: "stop", label: "Durdur", style: "danger")]
+      : [Action(id: "break15", label: "Mola 15 dk", style: "default"), Action(id: "stop", label: "Durdur", style: "danger")]
+  }
+  var flowIcon: String {
+    switch flow {
+    case "safe_return": return "shield.lefthalf.filled"
+    case "friend_eta": return "figure.walk"
+    default: return "location.fill"
+    }
+  }
+}
+
+struct LiveActionButton: View {
+  let action: KonumShareAttributes.ContentState.Action
+
+  var body: some View {
+    let color: Color = action.style == "danger" ? WidgetPalette.danger : action.style == "primary" ? WidgetPalette.live : .primary
+    Link(destination: liveLink(action.id)) {
+      Text(action.label).font(.caption.weight(.semibold)).foregroundColor(color)
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(Capsule().fill((action.style == "default" ? Color.secondary : color).opacity(action.style == "default" ? 0.18 : 0.14)))
+    }
+  }
 }
 
 private func liveLink(_ action: String) -> URL {
@@ -136,6 +177,9 @@ struct LiveLockScreenView: View {
         VStack(alignment: .leading, spacing: 2) {
           Text(state.title).font(.subheadline.weight(.semibold)).lineLimit(1)
           Text(state.subtitle).font(.caption).foregroundColor(.secondary).lineLimit(1)
+          if let d = state.detail {
+            Text(d).font(.caption2).foregroundColor(.secondary).lineLimit(1)
+          }
         }
         Spacer(minLength: 4)
         LiveCountdown(state: state)
@@ -156,16 +200,7 @@ struct LiveLockScreenView: View {
             .lineLimit(1)
           }
           Spacer(minLength: 0)
-          Link(destination: liveLink(state.phase == "paused" ? "resume" : "break15")) {
-            Text(state.phase == "paused" ? "Devam et" : "Mola 15 dk").font(.caption.weight(.semibold))
-              .padding(.horizontal, 10).padding(.vertical, 6)
-              .background(Capsule().fill(Color.secondary.opacity(0.18)))
-          }
-          Link(destination: liveLink("stop")) {
-            Text("Durdur").font(.caption.weight(.semibold)).foregroundColor(WidgetPalette.danger)
-              .padding(.horizontal, 10).padding(.vertical, 6)
-              .background(Capsule().fill(WidgetPalette.danger.opacity(0.14)))
-          }
+          ForEach(state.buttons.prefix(2), id: \.id) { LiveActionButton(action: $0) }
         }
       }
     }
@@ -203,9 +238,15 @@ struct KonumShareLiveActivity: Widget {
           }
         }
       } compactLeading: {
-        LiveAvatar(state: s, size: 22)
+        if s.flow == "safe_return" {
+          Image(systemName: s.flowIcon).foregroundColor(s.tint)
+        } else {
+          LiveAvatar(state: s, size: 22)
+        }
       } compactTrailing: {
-        if s.phase == "paused" {
+        if s.phase == "warning" {
+          Image(systemName: "exclamationmark.triangle.fill").foregroundColor(s.tint)
+        } else if s.phase == "paused" {
           Text("☕").font(.caption2)
         } else {
           LiveCountdown(state: s, font: .caption2.monospacedDigit().weight(.semibold)).frame(maxWidth: 48)

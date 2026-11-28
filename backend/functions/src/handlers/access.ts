@@ -413,6 +413,10 @@ export async function invisibleSet(ctx: CallCtx, data: z.output<typeof Invisible
     if (data.invisible) {
       const out = await readOutgoingActive(tx, ctx.uid);
       const proofs = await readActiveProofsOf(tx, ctx.uid);
+      // Faz 14: paylaşılmış park pinleri özelleşir (park yeri = sahibin nerede olduğu). Toplanma pinleri kalır.
+      const parkPins = (await tx.get(db().collection(COL.placeNotes).where('owner_id', '==', ctx.uid))).docs.filter(
+        (d) => d.get('pin.kind') === 'park' && (d.get('visible_to') ?? []).length > 0,
+      );
       // Zaten görünmezse eski anlık görüntü korunur (yalnızca yeni kişiler eklenir).
       const fresh = planInvisibleOn(out.shares, now);
       const kept = prev?.snapshot ?? [];
@@ -423,6 +427,7 @@ export async function invisibleSet(ctx: CallCtx, data: z.output<typeof Invisible
       const endedProofs: PhotoProofDoc[] = writeEndProofs(tx, proofs, 'invisible', now);
       const state: InvisibleState = { on: true, since: prev?.since ?? now, snapshot, links_ended: (prev?.links_ended ?? 0) + ended.links.length };
       tx.update(refs.user(ctx.uid), { invisible: state });
+      for (const d of parkPins) tx.update(d.ref, { visible_to: [], updated_at: now });
       const r: InvisibleSetResponse = { invisible: true, restored_receiver_ids: [], skipped_receiver_ids: [], server_now: now };
       return {
         response: r,

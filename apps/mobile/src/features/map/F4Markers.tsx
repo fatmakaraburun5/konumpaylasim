@@ -8,7 +8,8 @@
  * Özel görünümlü işaretçiler bit eşlem olarak çizilir; `tracksViewChanges` yalnızca kısa süre (nabızlı SOS pininde
  * sürekli) açık tutulur.
  */
-import { formatAccuracyTr, PING_EMOJI, PING_TEXT, type PlaceNote, type Ping, type SosAlert } from '@konum/core';
+import { formatAccuracyTr, isMapPin, PING_EMOJI, PING_TEXT, type PlaceNote, type Ping, type SosAlert } from '@konum/core';
+import { PinBadge } from '../pins/PinBadge';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Circle, Marker } from 'react-native-maps';
@@ -44,10 +45,10 @@ export function PlaceNoteMarker({ note, selected, mine, onPress }: PlaceNoteMark
       anchor={{ x: 0.5, y: 1 }}
       tracksViewChanges={tracks}
       onPress={onPress}
-      accessibilityLabel={`Yer notu: ${note.text}${mine ? ', senin notun' : ''}`}
-      zIndex={selected ? 3 : 1}
+      accessibilityLabel={`${isMapPin(note) ? (note.pin.kind === 'meet' ? 'Buluşma noktası' : 'Park yeri') : 'Yer notu'}: ${note.text}${mine ? ', senin' : ''}`}
+      zIndex={selected ? 3 : isMapPin(note) ? 2 : 1}
     >
-      <NoteBadge emoji={note.emoji} selected={selected} />
+      {isMapPin(note) ? <PinBadge note={note} selected={selected} /> : <NoteBadge emoji={note.emoji} selected={selected} />}
     </Marker>
   );
 }

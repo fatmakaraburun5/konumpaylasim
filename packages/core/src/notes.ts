@@ -14,6 +14,7 @@
  */
 import { z } from 'zod';
 import type { UserId } from './model';
+import { PinMetaSchema, type PinMeta } from './mapPinSchema';
 import { DAY, HOUR, MINUTE, type EpochMs } from './time';
 
 export const NOTE_LIMITS = {
@@ -129,6 +130,8 @@ export interface PlaceNote {
   created_at: EpochMs;
   updated_at: EpochMs;
   expires_at: EpochMs;
+  /** Faz 14: "Burada Buluşalım" / "Park Yerim" pini; sıradan yer notunda null (eski belgelerde alan yok → null). */
+  pin: PinMeta | null;
 }
 
 const uid = z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/);
@@ -148,6 +151,8 @@ export const PlaceNoteUpsertRequestSchema = z.object({
   position: NotePositionSchema,
   visible_to: z.array(uid).max(NOTE_LIMITS.maxAudience).default([]),
   duration_ms: z.number().int().refine((v) => NOTE_DURATION_MS_VALUES.includes(v), { message: 'invalid_duration' }),
+  /** Faz 14: türlü pin (yoksa sıradan yer notu). */
+  pin: PinMetaSchema.nullable().default(null),
 });
 export type PlaceNoteUpsertRequest = z.input<typeof PlaceNoteUpsertRequestSchema>;
 
@@ -161,13 +166,21 @@ export const PlaceNoteSchema: z.ZodType<PlaceNote> = z.object({
   created_at: z.number(),
   updated_at: z.number(),
   expires_at: z.number(),
-});
+  // Eski / bozuk `pin` alanı belgeyi atmaz: sıradan yer notuna düşer.
+  pin: PinMetaSchema.nullable().catch(null).default(null),
+}) as unknown as z.ZodType<PlaceNote>;
 
 export interface PlaceNoteUpsertResponse {
   note: PlaceNote;
+  /** Faz 14: aynı yuvadaki eski pinler (silindi). Eski sunucu yanıtında yok → []. */
+  replaced_ids?: string[];
   server_now: EpochMs;
 }
-export const PlaceNoteUpsertResponseSchema: z.ZodType<PlaceNoteUpsertResponse> = z.object({ note: PlaceNoteSchema, server_now: z.number() });
+export const PlaceNoteUpsertResponseSchema: z.ZodType<PlaceNoteUpsertResponse> = z.object({
+  note: PlaceNoteSchema,
+  replaced_ids: z.array(z.string()).optional(),
+  server_now: z.number(),
+}) as unknown as z.ZodType<PlaceNoteUpsertResponse>;
 
 export const PlaceNoteDeleteRequestSchema = z.object({ op_id: z.uuid(), note_id: z.string().min(1).max(64) });
 export type PlaceNoteDeleteRequest = z.input<typeof PlaceNoteDeleteRequestSchema>;

@@ -121,6 +121,7 @@ import { installF8Guards, onF8Connected, resetF8State, startF8Services } from '.
 import { onF9Connected, resetF9State, startF9Services } from './f9Services';
 import { resetF12State, startF12Services } from './f12Services';
 import { startF13Services } from './f13Services';
+import { resetF14State, startF14Services } from './f14Services';
 import { resetF10State, startF10Services } from './f10Services';
 import { resetLocationRequestState, startLocationRequestServices } from './locationRequestServices';
 import { grantsStore, isLocationRevoked } from '../state/grantsStore';
@@ -463,6 +464,9 @@ export function startSessionServices(uid: UserId): () => void {
       },
     }),
   );
+
+  // Faz 14: arkadaşın buluşma noktasına varış dakikası (kilit ekranı), oturum / etkinlik kapsamlı pin temizliği.
+  unsubs.push(startF14Services());
 
   unsubs.push(
     listenConnected((c) => {
@@ -821,6 +825,7 @@ onSignedOut(async () => {
   await resetF8State();
   // Faz 9: fotoğraf önbelleği, hedef, Güvenli Dönüş (yerel bildirimler dahil), SMS yedeği tercihi.
   await resetF9State();
+  resetF14State();
   await resetF12State().catch(() => undefined);
   await resetF10State().catch(() => undefined);
   resetLocationRequestState();

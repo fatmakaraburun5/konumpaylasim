@@ -37,6 +37,15 @@ struct KonumShareAttributes: ActivityAttributes {
     var eta: Eta?
     var title: String
     var subtitle: String
+    // Faz 14 (v2): akış, arkadaki akışın satırı, düğmeler. İsteğe bağlı: v1 içerik de çözülür.
+    struct Action: Codable, Hashable {
+      var id: String
+      var label: String
+      var style: String // default | danger | primary
+    }
+    var mode: String? // share | friend_eta | safe_return
+    var detail: String?
+    var actions: [Action]?
     var at: Double
   }
 
@@ -68,7 +77,7 @@ enum LiveShareBridge {
   static func start(_ attributesJson: String, _ contentJson: String) async -> Bool {
     guard #available(iOS 16.2, *), enabled(),
           let attrs = decode(KonumShareAttributes.self, attributesJson),
-          let content = decode(KonumShareAttributes.ContentState.self, contentJson), content.v == 1 else { return false }
+          let content = decode(KonumShareAttributes.ContentState.self, contentJson), (1...2).contains(content.v) else { return false }
     for old in Activity<KonumShareAttributes>.activities {
       await old.end(nil, dismissalPolicy: .immediate)
     }

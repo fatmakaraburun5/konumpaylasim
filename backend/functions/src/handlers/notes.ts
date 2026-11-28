@@ -14,6 +14,10 @@
  *    `now + duration_ms` olarak yeniden başlar.
  *  - Silme: not yoksa `{deleted: false}` (idempotent); başkasının notu → `note_not_found`.
  *  - `purge_at` (TTL) = bitiş + pay; süpürücü süresi geçen notları zaten siler.
+ *  - Faz 14 (`pin` alanı, core mapPins): park pini kişi başına tek, toplanma pini kişi + etkinlik başına tek; yenisi
+ *    aynı işlemde eskisini siler (`replaced_ids`). Kitle `pinAudienceAllowed`: park → location_view ve sahip görünür
+ *    değilse boş; toplanma → location_view ya da meetup_invite. Park ayrıntısı `sanitizeParkDetail`, metin
+ *    `pinNoteText` (istemcinin yazdığı metin yerine) ile sunucuda yeniden üretilir.
  */
 import {
   CALLABLES,
@@ -24,9 +28,16 @@ import {
   type PlaceNoteUpsertResponse,
   type EpochMs,
   type UserId,
+  hasGrant,
   isNoteActive,
   noteAudienceAllowed,
+  pinAudienceAllowed,
+  pinEmoji,
+  pinNoteText,
+  replacedPins,
   sanitizeNoteText,
+  sanitizeParkDetail,
+  type PinMeta,
 } from '@konum/core';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import type { z } from 'zod';
@@ -39,10 +50,15 @@ import { callerAccess, isFriend, pairInput, readCaller, readPairStates } from '.
 import { runOp } from '../ops';
 import { assertDocId, chunk, isServerUid, unique } from '../util';
 
-export async function placeNoteUpsert(ctx: CallCtx, data: z.output<typeof PlaceNoteUpsertRequestSchema>): Promise<PlaceNoteUpsertResponse> {
-  const text = sanitizeNoteText(data.text);
+type UpsertInput = Omit<z.output<typeof PlaceNoteUpsertRequestSchema>, 'pin'> & { pin?: z.output<typeof PlaceNoteUpsertRequestSchema>['pin'] };
+
+export async function placeNoteUpsert(ctx: CallCtx, data: UpsertInput): Promise<PlaceNoteUpsertResponse> {
+  const pin: PinMeta | null = data.pin
+    ? { kind: data.pin.kind, scope: data.pin.scope, event_id: data.pin.event_id, park: data.pin.kind === 'park' ? sanitizeParkDetail(data.pin.park) : null }
+    : null;
+  const text = pin ? pinNoteText(pin, data.text) : sanitizeNoteText(data.text);
   if (!text) throw fail('invalid_argument', { extra: { field: 'text' } });
-  const emoji = data.emoji ? sanitizeNoteText(data.emoji, NOTE_LIMITS.maxEmojiChars) : null;
+  const emoji = pin ? pinEmoji(pin) : data.emoji ? sanitizeNoteText(data.emoji, NOTE_LIMITS.maxEmojiChars) : null;
   if (data.note_id !== null) assertDocId(data.note_id, 'note_id');
   const audience: UserId[] = unique(data.visible_to).filter((u) => u !== ctx.uid && isServerUid(u));
   // Yeni belge kimliği transaction dışında (tekrar denemede aynı kalsın).
@@ -52,22 +68,34 @@ export async function placeNoteUpsert(ctx: CallCtx, data: z.output<typeof PlaceN
     const me = await readCaller(tx, ctx.uid);
     const ref = refs.placeNote(newId);
     let existing: PlaceNoteDoc | null = null;
+    let replaced: PlaceNoteDoc[] = [];
     if (data.note_id !== null) {
       const snap = await tx.get(ref);
       const d = snap.data() as PlaceNoteDoc | undefined;
       if (!d || d.owner_id !== ctx.uid || !isNoteActive(d, ctx.now)) throw fail('note_not_found');
+      // Faz 14: tür değişmez (park pini sıradan nota / toplanma pinine dönüşmez).
+      if ((d.pin?.kind ?? null) !== (pin?.kind ?? null)) throw fail('invalid_argument', { extra: { field: 'pin' } });
       existing = d;
-    } else {
+    }
+    if (data.note_id === null || pin) {
       // Tek alanlı eşitlik sorgusu (otomatik dizin); süresi geçmiş ama henüz süpürülmemiş notlar sayılmaz.
-      const mine = await tx.get(db().collection(COL.placeNotes).where('owner_id', '==', ctx.uid));
-      const active = mine.docs.filter((x) => isNoteActive(x.data() as PlaceNoteDoc, ctx.now)).length;
-      if (active >= NOTE_LIMITS.maxActivePlaceNotes) throw fail('note_limit_reached');
+      const mine = (await tx.get(db().collection(COL.placeNotes).where('owner_id', '==', ctx.uid))).docs.map((x) => x.data() as PlaceNoteDoc);
+      if (pin) replaced = replacedPins(mine, ctx.uid, pin, newId, ctx.now);
+      const active = mine.filter((x) => isNoteActive(x, ctx.now)).length - replaced.length;
+      if (data.note_id === null && active >= NOTE_LIMITS.maxActivePlaceNotes) throw fail('note_limit_reached');
     }
     const pairs = await readPairStates(tx, ctx.uid, audience);
     const access = callerAccess(me);
     const visible_to = audience.filter((_, i) => {
       const p = pairs[i];
-      return isFriend(p) && noteAudienceAllowed(pairInput(p, access));
+      if (!isFriend(p)) return false;
+      if (!pin) return noteAudienceAllowed(pairInput(p, access));
+      return pinAudienceAllowed({
+        kind: pin.kind,
+        locationView: hasGrant(p?.grantOut ?? null, 'location_view'),
+        meetupInvite: hasGrant(p?.grantIn ?? null, 'meetup_invite'),
+        ownerInvisible: access.invisible,
+      });
     });
 
     const expires_at = ctx.now + data.duration_ms;
@@ -82,9 +110,11 @@ export async function placeNoteUpsert(ctx: CallCtx, data: z.output<typeof PlaceN
       updated_at: ctx.now,
       expires_at,
       purge_at: Timestamp.fromMillis(expires_at + LIMITS.placeNoteTtlGraceMs),
+      pin,
     };
+    for (const old of replaced) tx.delete(refs.placeNote(old.note_id));
     tx.set(ref, doc);
-    return { response: { note: toPlaceNote(doc), server_now: ctx.now } };
+    return { response: { note: toPlaceNote(doc), replaced_ids: replaced.map((r) => r.note_id), server_now: ctx.now } };
   });
 }
 
