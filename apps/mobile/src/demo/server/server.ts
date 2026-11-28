@@ -309,6 +309,13 @@ import {
   isInvisible,
   meetupEtaAllowed,
   noteAudienceAllowed,
+  haversineM,
+  pinAudienceAllowed,
+  pinEmoji,
+  pinNoteText,
+  replacedPins,
+  sanitizeParkDetail,
+  type PinMeta,
   pendingScopes,
   liveRequestScopes,
   PERMISSION_REQUESTS_PER_DAY,
@@ -3254,27 +3261,51 @@ export class DemoServer {
 
   private placeNoteUpsertCall(payload: unknown, uid: UserId, now: EpochMs): PlaceNoteUpsertResponse {
     const req = this.parse(PlaceNoteUpsertRequestSchema, payload);
-    return { note: clone(this.upsertNote(uid, req, now)), server_now: now };
+    const replaced: string[] = [];
+    if (req.pin) {
+      // Faz 14 (backend ile aynı): aynı yuvadaki eski pin silinir.
+      for (const old of replacedPins(Object.values(this.db.place_notes), uid, req.pin, req.note_id, now)) {
+        delete this.db.place_notes[old.note_id];
+        replaced.push(old.note_id);
+      }
+    }
+    return { note: clone(this.upsertNote(uid, req, now)), replaced_ids: replaced, server_now: now };
   }
 
   /** Backend `place_note_upsert`: metin temizlenir, `visible_to` yalnızca kabul edilmiş arkadaşlar (sessizce süzülür). */
   private upsertNote(
     owner: UserId,
-    req: { note_id: string | null; emoji: string | null; text: string; position: { lat: number; lng: number; accuracy: number | null }; visible_to: UserId[]; duration_ms: number },
+    req: {
+      note_id: string | null;
+      emoji: string | null;
+      text: string;
+      position: { lat: number; lng: number; accuracy: number | null };
+      visible_to: UserId[];
+      duration_ms: number;
+      pin?: PinMeta | null;
+    },
     now: EpochMs,
   ): PlaceNote {
-    const text = sanitizeNoteText(req.text);
+    const pin: PinMeta | null = req.pin ? { ...req.pin, park: req.pin.kind === 'park' ? sanitizeParkDetail(req.pin.park) : null } : null;
+    const text = pin ? pinNoteText(pin, req.text) : sanitizeNoteText(req.text);
     if (!text) return fail('invalid_argument');
-    const emoji = req.emoji ? sanitizeNoteText(req.emoji, NOTE_LIMITS.maxEmojiChars) : null;
+    const emoji = pin ? pinEmoji(pin) : req.emoji ? sanitizeNoteText(req.emoji, NOTE_LIMITS.maxEmojiChars) : null;
     // Faz 8: yalnızca sahibin `location_view` izni verdiği arkadaşlar (diğerleri sessizce düşer).
+    // Faz 14: pinlerde core `pinAudienceAllowed` (park: görünmezken kimse; toplanma: meetup_invite da yeter).
     const visible_to = [...new Set(req.visible_to)]
-      .filter((u) => u !== owner && this.areFriends(owner, u) && noteAudienceAllowed(this.pair(owner, u)))
+      .filter((u) => {
+        if (u === owner || !this.areFriends(owner, u)) return false;
+        const pr = this.pair(owner, u);
+        if (!pin) return noteAudienceAllowed(pr);
+        return pinAudienceAllowed({ kind: pin.kind, locationView: hasGrant(pr.grantXtoY, 'location_view'), meetupInvite: hasGrant(pr.grantYtoX, 'meetup_invite'), ownerInvisible: pr.invisibleX });
+      })
       .slice(0, NOTE_LIMITS.maxAudience);
     const position = { lat: req.position.lat, lng: req.position.lng, accuracy: req.position.accuracy };
     if (req.note_id) {
       const cur = this.db.place_notes[req.note_id];
       if (!cur || cur.owner_id !== owner) return fail('note_not_found');
-      const next: PlaceNote = { ...cur, emoji, text, position, visible_to, updated_at: now, expires_at: now + req.duration_ms };
+      if ((cur.pin?.kind ?? null) !== (pin?.kind ?? null)) return fail('invalid_argument');
+      const next: PlaceNote = { ...cur, emoji, text, position, visible_to, updated_at: now, expires_at: now + req.duration_ms, pin };
       this.db.place_notes[cur.note_id] = next;
       return next;
     }
@@ -3290,6 +3321,7 @@ export class DemoServer {
       created_at: now,
       updated_at: now,
       expires_at: now + req.duration_ms,
+      pin,
     };
     this.db.place_notes[note.note_id] = note;
     return note;
@@ -4586,6 +4618,75 @@ export class DemoServer {
   }
 
   /**
+   * Faz 14: "Ayşe 'Burada Buluşalım' pini bıraksın": yürüdüğü yolun sonunda (Altıyol), bana görünür, 4 saat; Ayşe yolun
+   * başından yürümeye başlar → haritada / kilit ekranında varış dakikası azalır.
+   */
+  botMeetPin(bot: UserId): boolean {
+    const now = Date.now();
+    if (!this.areFriends(bot, DEMO_ME)) return false;
+    this.grantScope(bot, DEMO_ME, 'location_view', 'manual', now);
+    // Pin Bahariye'nin güney ucunda (bana yakın); Ayşe kuzey uçta, geri dönerken pine doğru yürür (git-gel yolu).
+    const start = AYSE_PATH[0] as LatLng;
+    this.upsertNote(
+      bot,
+      { note_id: null, emoji: null, text: 'Bahariye girişi', position: { lat: start.lat, lng: start.lng, accuracy: 6 }, visible_to: [DEMO_ME], duration_ms: 4 * HOUR, pin: { kind: 'meet', scope: 'timed', event_id: null, park: null } },
+      now,
+    );
+    const b = this.db.bots[bot];
+    if (b?.kind === 'walker') {
+      b.walk_origin = now - Math.round((this.ayseePathLen() / WALK_SPEED_MPS) * 1000);
+      b.next_at = now;
+    }
+    this.refreshBotPacket(bot, now);
+    this.commit();
+    return true;
+  }
+
+  private ayseePathLen(): number {
+    let len = 0;
+    for (let i = 1; i < AYSE_PATH.length; i++) len += haversineM(AYSE_PATH[i - 1]!, AYSE_PATH[i]!);
+    return len;
+  }
+
+  /** Faz 14: "Ayşe buluşma noktasına vardı": yürüyüş pinin olduğu uca sarılır (≤ 60 m → "Ayşe geldi"). */
+  botArriveAtMeetPin(bot: UserId): boolean {
+    const now = Date.now();
+    const b = this.db.bots[bot];
+    if (!b || b.kind !== 'walker') return false;
+    b.walk_origin = now - Math.round(((2 * this.ayseePathLen()) / WALK_SPEED_MPS) * 1000) + 4_000;
+    b.next_at = now;
+    this.refreshBotPacket(bot, now);
+    this.commit();
+    return true;
+  }
+
+  /** Faz 14: "Ayşe park yerini paylaşsın": kat / blok notlu park pini, bana görünür. */
+  botParkPin(bot: UserId): boolean {
+    const now = Date.now();
+    if (!this.areFriends(bot, DEMO_ME)) return false;
+    this.grantScope(bot, DEMO_ME, 'location_view', 'manual', now);
+    const pos = this.botPosition(bot);
+    this.upsertNote(
+      bot,
+      {
+        note_id: null,
+        emoji: null,
+        text: '',
+        position: { lat: 40.9877, lng: 29.0301, accuracy: 8 },
+        visible_to: [DEMO_ME],
+        duration_ms: 4 * HOUR,
+        pin: { kind: 'park', scope: 'timed', event_id: null, park: { mode: 'car', block: 'B2', level: '-2', spot: 'Mavi', hint: 'Doğu Kapısı Yakını' } },
+      },
+      now,
+    );
+    // Yuva kuralı: Ayşe'nin önceki park pini kalkar.
+    const mine = Object.values(this.db.place_notes).filter((n) => n.owner_id === bot && n.pin?.kind === 'park').sort((a, b2) => b2.created_at - a.created_at);
+    for (const old of mine.slice(1)) delete this.db.place_notes[old.note_id];
+    this.commit();
+    return true;
+  }
+
+  /**
    * "Ayşe SOS göndersin": acil kişisi benim; tam konum (±6 m), adres, pil %23, bana doğru rota. Dönen: sos_id
    * ya da gönderilemedi (arkadaş değil).
    */
@@ -4884,6 +4985,10 @@ export class DemoServer {
       const kept = prev?.snapshot ?? [];
       const snapshot = [...kept, ...fresh.filter((f) => !kept.some((k) => k.receiver_id === f.receiver_id))].slice(0, INVISIBLE_SNAPSHOT_MAX);
       const ended = this.endOutgoing(uid, now);
+      // Faz 14: paylaşılmış park pinleri özelleşir.
+      for (const n of Object.values(this.db.place_notes)) {
+        if (n.owner_id === uid && n.pin?.kind === 'park' && n.visible_to.length) n.visible_to = [];
+      }
       // Faz 9: etkin anlık fotoğraf biter (nesne hemen silinir); Güvenli Dönüş sürer.
       this.endProofsOf(uid, 'invisible', now);
       me.invisible = { on: true, since: prev?.since ?? now, snapshot, links_ended: (prev?.links_ended ?? 0) + ended.links };
@@ -6656,13 +6761,15 @@ export class DemoServer {
    * "Ayşe 40 dk sonrası için buluşma kursun": bugün ~40 dk sonra, Moda Sahili Çay Bahçesi; Mehmet, Zeynep ve ben
    * "Katılacağım" — doğrudan kesinleşir. 45 dk penceresi hemen açık: "Kim ne kadar uzakta?" şeridi görünür.
    */
-  botCreateSoonEvent(): { ok: true; event_id: string; starts_at: EpochMs } | { ok: false; code: string } {
+  botCreateSoonEvent(startAt: EpochMs | null = null): { ok: true; event_id: string; starts_at: EpochMs } | { ok: false; code: string } {
     const now = Date.now();
     const owner = PEOPLE.ayse.uid;
     const tz = this.db.users[owner]?.time_zone ?? DEFAULT_TZ;
     const off = offsetFnForTimeZone(tz);
-    const date = localDateOf(now + 40 * MINUTE, off);
-    const startUtc = Math.ceil((now + 40 * MINUTE) / (5 * MINUTE)) * 5 * MINUTE;
+    // Faz 14: belirli saatte (ör. gün batımında) kurulabilir.
+    const target = startAt !== null && startAt > now + 20 * MINUTE ? startAt : now + 40 * MINUTE;
+    const date = localDateOf(target, off);
+    const startUtc = Math.ceil(target / (5 * MINUTE)) * 5 * MINUTE;
     const minute = Math.round((startUtc - localDateTimeToEpoch(date, 0, off)) / MINUTE);
     const members = [owner, DEMO_ME, PEOPLE.mehmet.uid, PEOPLE.zeynep.uid];
     const names: Record<UserId, string> = {};

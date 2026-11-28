@@ -62,3 +62,6 @@ export * from './liveActivity';
 export * from './fallDetection';
 export * from './fallAlert';
 export * from './powerSaver';
+export * from './mapPins';
+export * from './weather';
+export * from './sun';

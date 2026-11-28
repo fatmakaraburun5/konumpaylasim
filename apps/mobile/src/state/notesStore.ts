@@ -27,6 +27,7 @@ import { now as serverClockNow } from '../lib/clock';
 import { toKonumError } from '../lib/errors';
 import { notesApi, type NotesApi } from '../services/firebase/callables';
 import { authStore } from './authStore';
+import type { PinMeta } from '@konum/core';
 import { loadStatusNote, saveStatusNote, type PersistedStatusNote } from './persist';
 import type { Result } from './pingStore';
 
@@ -46,6 +47,8 @@ export interface NotesState {
     position: NotePosition;
     visible_to: UserId[];
     duration_ms: number;
+    /** Faz 14: "Burada Buluşalım" / "Park Yerim" pini. */
+    pin?: PinMeta | null;
   }): Promise<Result<{ note: PlaceNote }>>;
   deletePlace(noteId: string): Promise<boolean>;
   // --- veri katmanı (koordinatör) ---
@@ -132,7 +135,7 @@ export function createNotesStore(overrides: Partial<NotesStoreDeps> = {}): Store
     },
 
     upsertPlace: async (input) => {
-      const text = sanitizeNoteText(input.text);
+      const text = input.pin ? (sanitizeNoteText(input.text) ?? 'Pin') : sanitizeNoteText(input.text);
       if (!text) return { ok: false, error: emptyText };
       if (!NOTE_DURATION_MS_VALUES.includes(input.duration_ms)) return { ok: false, error: { code: 'invalid_duration', message: 'Süre geçersiz' } };
       const key = input.note_id ?? NEW_NOTE_KEY;
@@ -149,8 +152,14 @@ export function createNotesStore(overrides: Partial<NotesStoreDeps> = {}): Store
           position: { lat: input.position.lat, lng: input.position.lng, accuracy: input.position.accuracy === null ? null : Math.min(5_000, Math.max(0, input.position.accuracy)) },
           visible_to: visible,
           duration_ms: input.duration_ms,
+          ...(input.pin ? { pin: input.pin } : {}),
         });
-        set((s) => ({ placeNotes: { ...s.placeNotes, [res.note.note_id]: res.note } }));
+        set((s) => {
+          const next = { ...s.placeNotes, [res.note.note_id]: res.note };
+          // Faz 14: aynı yuvadaki eski pin sunucuda silindi.
+          for (const id of res.replaced_ids ?? []) if (id !== res.note.note_id) delete next[id];
+          return { placeNotes: next };
+        });
         return { ok: true, note: res.note };
       } catch (e) {
         return { ok: false, error: toKonumError(e).toSharingError() };

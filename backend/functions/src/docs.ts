@@ -299,6 +299,7 @@ export function toPlaceNote(d: PlaceNoteDoc | PlaceNote): PlaceNote {
     created_at: d.created_at,
     updated_at: d.updated_at,
     expires_at: d.expires_at,
+    pin: d.pin ?? null,
   };
 }
 

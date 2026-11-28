@@ -50,6 +50,7 @@ import { optionsProblem, TimeFields, VenueFields, venueDraftsFrom, venueInputs, 
 import { useNow } from './useNow';
 import { AddToCalendar, CalendarSheets } from './AddToCalendar';
 import { EventEtaStrip } from './EventEtaStrip';
+import { EventWeather } from './EventWeather';
 
 type Act = (p: Promise<EventResult>) => Promise<boolean>;
 
@@ -181,6 +182,8 @@ export function EventDetailScreen({ eventId }: { eventId: string }) {
                 {EVENT_TEXT.remindersNote}
               </Text>
             ) : null}
+            {/* Faz 14: açık hava mekânında yağış / soğuk uyarısı, gün batımı, "Burada Buluşalım" toplanma pini. */}
+            {me ? <EventWeather doc={doc} me={me} now={now} /> : null}
             {/* Faz 10: Takvime Ekle (yalnızca katılan; başlamadan önce). */}
             {me ? <AddToCalendar doc={doc} me={me} now={now} /> : null}
           </View>

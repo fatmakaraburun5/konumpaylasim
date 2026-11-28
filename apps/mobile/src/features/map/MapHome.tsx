@@ -36,6 +36,10 @@
  *       paylaşım sürerken kitapçık üstünde ShareExtrasBar ("📷 Anlık fotoğraf", "🏁 Hedef seç" → DestinationPicker,
  *       gece Güvenli Dönüş önerisi) · üst şeritte SafeReturnBand (geri sayım, "Güvendeyim", "+15 dk") ve
  *       "Neredeyse vardım" bilgisi · sağ altta Güvenli Dönüş girişi (🛡)
+ *   └─ Faz 14:
+ *       sağ sütunda 🅿️ (tek dokunuş: bulunduğun yere "Park Yerim" pini, kart açılır → "Düzenle" ile kat / blok notu)
+ *       nokta kartında "👋 Burada Buluşalım" ve "🅿️ Park yerim burası" → PinSheet · pin → PinCard (katılımcı
+ *       mesafe / ETA, hava + gün batımı, rota, düzenle / kaldır) · rota kartında yol boyu hava uyarısı (RouteWeather)
  *
  * Seçim: arkadaş pinine / şeride dokun → o arkadaş; haritaya uzun bas → nokta. Arkadaşın paylaşımı biterse
  * seçim kalkar. Rota ve adres yalnızca EtaCard görünürken istenir (useEta → routesRepo/geocodeRepo).
@@ -54,6 +58,8 @@ import {
   type SosAlert,
   type TravelMode,
   pickMapEtaEvent,
+  isMapPin,
+  PIN_TEXT,
 } from '@konum/core';
 import { useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -81,6 +87,9 @@ import { Button, cardShadow, IconButton, Text, useTheme } from '../../ui';
 import { LinkQrSheet, type LinkQrSheetHandle } from '../link/LinkQrSheet';
 import { NoteSheet, type NoteSheetHandle } from '../notes/NoteSheet';
 import { PlaceNoteCard } from '../notes/PlaceNoteCard';
+import { PinCard } from '../pins/PinCard';
+import { PinSheet, type PinSheetHandle } from '../pins/PinSheet';
+import { RouteWeather } from '../pins/RouteWeather';
 import { StatusNotePill } from '../notes/StatusNotePill';
 import { PingButtons } from '../ping/PingButtons';
 import { pingPins } from '../ping/pingModel';
@@ -159,6 +168,7 @@ export function MapHome() {
   const sheet = useRef<ShareSheetHandle>(null);
   const qrSheet = useRef<LinkQrSheetHandle>(null);
   const noteSheet = useRef<NoteSheetHandle>(null);
+  const pinSheet = useRef<PinSheetHandle>(null);
   const meetupSheet = useRef<MeetupSheetHandle>(null);
   const destPicker = useRef<DestinationPickerHandle>(null);
   const navigation = useNavigation();
@@ -389,6 +399,31 @@ export function MapHome() {
       },
     ]);
   }, []);
+  // --- Faz 14: pinler ------------------------------------------------------------------------
+  const [parkBusy, setParkBusy] = useState(false);
+  /** Tek dokunuş: bulunduğun yere park pini (yalnızca sen görürsün, 1 gün); kart açılır, kat / blok "Düzenle"de. */
+  const pinParkHere = useCallback(async () => {
+    const me = locationStore.getState().myPosition;
+    if (!me) {
+      ensureMyLocation();
+      return;
+    }
+    setParkBusy(true);
+    const r = await notesStore.getState().upsertPlace({
+      emoji: null,
+      text: PIN_TEXT.parkTitle,
+      position: { lat: me.lat, lng: me.lng, accuracy: me.accuracy ?? null },
+      visible_to: [],
+      duration_ms: 24 * 3_600_000,
+      pin: { kind: 'park', scope: 'timed', event_id: null, park: { mode: 'car', block: null, level: null, spot: null, hint: null } },
+    });
+    setParkBusy(false);
+    if (r.ok) {
+      meetupStore.getState().focus(null);
+      setSelection({ kind: 'note', noteId: r.note.note_id });
+    } else Alert.alert('Park yeri sabitlenemedi', r.error.message);
+  }, [ensureMyLocation]);
+
   const showPingOnMap = useCallback(
     (p: Ping) => {
       pingStore.getState().highlightFrom(p.from, p.kind);
@@ -640,6 +675,20 @@ export function MapHome() {
 
       {meetupOpen ? null : (
         <View style={[styles.bottom, { paddingHorizontal: spacing.md, paddingBottom: insets.bottom + spacing.md, gap: spacing.sm }]} onLayout={onBottomLayout} pointerEvents="box-none">
+          {/* Faz 14: tek dokunuşla "Park Yerim" (sağda, düğme satırının üstünde; satırı daraltmaz). */}
+          {!target && !selectedNote ? (
+            <View style={styles.parkRow} pointerEvents="box-none">
+              <IconButton
+                icon="parking"
+                variant="floating"
+                size={44}
+                accessibilityLabel="Park yerimi sabitle"
+                onPress={() => void pinParkHere()}
+                disabled={parkBusy}
+                testID="park-here"
+              />
+            </View>
+          ) : null}
           <View style={[styles.recenter, { gap: spacing.xs }]} pointerEvents="box-none">
             <View style={styles.flex} pointerEvents="box-none">
               {!target && !selectedNote ? <StatusNotePill onPress={openStatusNote} /> : null}
@@ -656,7 +705,22 @@ export function MapHome() {
           {expiringLink && !deckVisible ? (
             <ExpiryBanner session={expiringLink} now={linkNow} subject="QR bağlantın" onExtend={(m) => void linkStore.getState().extend(expiringLink.link_id, m)} />
           ) : null}
-          {selectedNote ? (
+          {selectedNote && isMapPin(selectedNote) ? (
+            <PinCard
+              note={selectedNote}
+              myUid={myUid}
+              names={names}
+              now={incomingNow}
+              incoming={incoming}
+              myPosition={myPosition}
+              eventStartsAt={selectedNote.pin.event_id ? (eventsMap[selectedNote.pin.event_id]?.starts_at ?? null) : null}
+              deleting={notePending[selectedNote.note_id] === 'deleting'}
+              onRoute={() => setSelection({ kind: 'pin', point: { lat: selectedNote.position.lat, lng: selectedNote.position.lng } })}
+              onEdit={() => pinSheet.current?.present({ kind: selectedNote.pin.kind, position: selectedNote.position, note: selectedNote })}
+              onDelete={() => deleteNote(selectedNote)}
+              onClose={closeRoute}
+            />
+          ) : selectedNote ? (
             <PlaceNoteCard
               note={selectedNote}
               myUid={myUid}
@@ -686,6 +750,15 @@ export function MapHome() {
                   : null
               }
             >
+              {target ? (
+                <RouteWeather
+                  route={routePoints ?? null}
+                  from={origin}
+                  to={selectedFriend ? { lat: selectedFriend.location.lat, lng: selectedFriend.location.lng } : selection?.kind === 'pin' ? selection.point : (origin ?? { lat: 0, lng: 0 })}
+                  now={incomingNow}
+                  etaS={etaResult?.duration_s ?? null}
+                />
+              ) : null}
               {selectedFriend ? (
                 <>
                   <PingButtons to={selectedFriend.senderId} name={target.title} etaS={etaResult?.duration_s ?? null} />
@@ -693,6 +766,18 @@ export function MapHome() {
                 </>
               ) : selection?.kind === 'pin' ? (
                 <>
+                  <Button
+                    title={PIN_TEXT.meetDrop}
+                    variant="secondary"
+                    onPress={() => pinSheet.current?.present({ kind: 'meet', position: { lat: selection.point.lat, lng: selection.point.lng, accuracy: null } })}
+                    testID="eta-card-meet-pin"
+                  />
+                  <Button
+                    title="🅿️ Park yerim burası"
+                    variant="secondary"
+                    onPress={() => pinSheet.current?.present({ kind: 'park', position: { lat: selection.point.lat, lng: selection.point.lng, accuracy: null } })}
+                    testID="eta-card-park-pin"
+                  />
                   <Button title="📝 Buraya not bırak" variant="secondary" onPress={() => leaveNoteAt(selection.point)} />
                   {friendSharing ? (
                     <Button
@@ -735,6 +820,7 @@ export function MapHome() {
       <ShareSheet ref={sheet} onLinkCreated={showQr} />
       <LinkQrSheet ref={qrSheet} />
       <NoteSheet ref={noteSheet} onPlaceSaved={selectNote} onPlaceDeleted={() => setSelection(null)} />
+      <PinSheet ref={pinSheet} onSaved={selectNote} />
       <DestinationPicker ref={destPicker} />
       <MeetupSheet
         ref={meetupSheet}
@@ -766,6 +852,7 @@ const styles = StyleSheet.create({
   strip: { position: 'absolute', left: 0, right: 0 },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   recenter: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center' },
+  parkRow: { flexDirection: 'row', justifyContent: 'flex-end', paddingRight: 2 },
   flex: { flex: 1 },
   sync: { borderWidth: 1 },
   overlay: { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(15, 23, 42, 0.45)' },

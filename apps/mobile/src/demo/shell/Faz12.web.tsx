@@ -20,7 +20,8 @@ import { liveSim } from '../web/liveSim';
 import type { ControlRow } from './Faz3.web';
 
 const RING: Record<string, string> = { female: '#EC4899', male: '#3B82F6', none: '#9CA3AF' };
-const TINT: Record<string, string> = { sharing: '#16A34A', expiring: '#F59E0B', paused: '#CA8A04', ended: '#6B7280' };
+const TINT: Record<string, string> = { sharing: '#16A34A', expiring: '#F59E0B', paused: '#CA8A04', warning: '#DC2626', arriving: '#16A34A', ended: '#6B7280' };
+const MODE_ICON: Record<string, string> = { share: '📍', friend_eta: '🚶', safe_return: '🛡️' };
 
 function useTick(ms: number) {
   const [t, setT] = useState(Date.now());
@@ -74,7 +75,7 @@ export function LiveLockCard() {
   if (!c) return null;
   const frac = remainingFraction(c, now);
   const tint = TINT[c.phase] ?? '#16A34A';
-  const act = (a: 'break15' | 'resume' | 'stop') => {
+  const act = (a: string) => {
     // Gerçekte bağlantı uygulamayı açar (Face ID); demoda kilit açılır ve eylem uygulanır.
     demoControls.setScreenLocked(false);
     void import('../../services/f12Services').then((m) => m.handleLiveAction(a, null));
@@ -93,6 +94,11 @@ export function LiveLockCard() {
             <RNText style={styles.aBody} numberOfLines={1}>
               {c.eta ? `${c.subtitle} · ${c.eta.label} ~${Math.max(1, Math.round((c.eta.arrive_at - now) / MINUTE))} dk` : c.subtitle}
             </RNText>
+            {c.detail ? (
+              <RNText style={styles.aBody} numberOfLines={1} testID="live-detail">
+                {c.detail}
+              </RNText>
+            ) : null}
           </View>
           <LeadAvatar c={c} size={40} />
         </View>
@@ -103,12 +109,11 @@ export function LiveLockCard() {
         ) : null}
         {c.phase !== 'ended' ? (
           <View style={[styles.row, { gap: 18, paddingTop: 2 }]}>
-            <Pressable onPress={() => act(c.phase === 'paused' ? 'resume' : 'break15')} accessibilityRole="button">
-              <RNText style={styles.aAction}>{c.phase === 'paused' ? 'DEVAM ET' : 'MOLA 15 DK'}</RNText>
-            </Pressable>
-            <Pressable onPress={() => act('stop')} accessibilityRole="button">
-              <RNText style={[styles.aAction, { color: '#F87171' }]}>DURDUR</RNText>
-            </Pressable>
+            {c.actions.slice(0, 2).map((a) => (
+              <Pressable key={a.id} onPress={() => act(a.id)} accessibilityRole="button" testID={`live-a-${a.id}`}>
+                <RNText style={[styles.aAction, a.style === 'danger' ? { color: '#F87171' } : a.style === 'primary' ? { color: '#4ADE80' } : null]}>{a.label.toLocaleUpperCase('tr-TR')}</RNText>
+              </Pressable>
+            ))}
           </View>
         ) : null}
       </View>
@@ -125,6 +130,11 @@ export function LiveLockCard() {
           <RNText style={styles.iBody} numberOfLines={1}>
             {c.subtitle}
           </RNText>
+          {c.detail ? (
+            <RNText style={[styles.iBody, { fontSize: 11 }]} numberOfLines={1} testID="live-detail">
+              {c.detail}
+            </RNText>
+          ) : null}
         </View>
         <RNText style={[styles.iClock, { color: tint }]} testID="live-countdown">
           {countdownText(c, now)}
@@ -144,8 +154,15 @@ export function LiveLockCard() {
           ) : (
             <View style={{ flex: 1 }} />
           )}
-          <ActionPill label={c.phase === 'paused' ? 'Devam et' : 'Mola 15 dk'} onPress={() => act(c.phase === 'paused' ? 'resume' : 'break15')} testID="live-break" />
-          <ActionPill label="Durdur" danger onPress={() => act('stop')} testID="live-stop" />
+          {c.actions.slice(0, 2).map((a) => (
+            <ActionPill
+              key={a.id}
+              label={a.label}
+              danger={a.style === 'danger'}
+              onPress={() => act(a.id)}
+              testID={a.id === 'break15' || a.id === 'resume' ? 'live-break' : a.id === 'stop' ? 'live-stop' : `live-a-${a.id}`}
+            />
+          ))}
         </View>
       ) : null}
     </View>
@@ -185,7 +202,7 @@ export function LiveIsland() {
   }
   return (
     <Pressable onPress={() => liveSim.setState({ islandExpanded: true })} style={styles.island} testID="live-island" accessibilityLabel="Dynamic Island">
-      <LeadAvatar c={c} size={22} />
+      {c.mode === 'safe_return' ? <RNText style={{ fontSize: 16 }}>{MODE_ICON.safe_return}</RNText> : <LeadAvatar c={c} size={22} />}
       <View style={{ flex: 1 }} />
       <RNText style={{ color: tint, fontWeight: '700', fontSize: 13 }}>{c.phase === 'paused' ? '☕ ' + compactLabel(c, now).replace('Mola ', '') : compactLabel(c, now)}</RNText>
     </Pressable>

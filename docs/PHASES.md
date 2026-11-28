@@ -416,3 +416,17 @@ Ayrıntılar [`PHASE13.md`](PHASE13.md) dosyasındadır. Özet:
 
 Geçiş listesi:
 - [ ] Cihazda: yerel modül derlemesi, gerçek düşme/bırakma kayıtlarıyla eşik ayarı, ekran kapalıyken alarm, son nefes paketinin alıcıya ulaşması.
+
+## Faz 14 (uygulandı)
+
+Ayrıntılar [`PHASE14.md`](PHASE14.md) dosyasındadır. Özet:
+
+| Parça | Ne yapıldı |
+| --- | --- |
+| Burada Buluşalım | Tek dokunuşla pin, seçili arkadaşlar, katılımcı başına mesafe + varış dakikası, "geldi". |
+| Park Yerim | 🅿️ tek dokunuş; blok / kat / bölge / renk notu, düzenle ve paylaş; kişi başına tek pin. |
+| Hava + gün batımı | Soyut sağlayıcı + önbellek + yedek; açık hava mekânı / rota için yağış, soğuk, ani düşüş ikonu; gün batımı ipucu. |
+| Canlı çubuk v2 | Paylaşım süresi, arkadaş varışı, Güvenli Dönüş geri sayımı; otomatik güncelleme / bitiş. |
+
+Geçiş listesi:
+- [ ] Cihazda: Live Activity v2 düğmeleri (Güvendeyim / +15 dk), Android eylemli bildirim, gerçek hava sağlayıcısı yanıtları.

@@ -158,6 +158,23 @@ export const demoControls = {
   aysePlaceNote(): boolean {
     return demoServer().botPlaceNote(PEOPLE.ayse.uid);
   },
+  // --- Faz 14 --------------------------------------------------------------------------------------
+  /** Ayşe Bahariye girişine "Burada Buluşalım" pini bırakır ve pine doğru yürür (kilit ekranında varış dakikası). */
+  ayseMeetPin(): boolean {
+    return demoServer().botMeetPin(PEOPLE.ayse.uid);
+  },
+  /** Ayşe buluşma noktasına varır ("Ayşe geldi"). */
+  ayseArrivesAtMeetPin(): boolean {
+    return demoServer().botArriveAtMeetPin(PEOPLE.ayse.uid);
+  },
+  /** Ayşe "B2 Blok · -2. Kat · Mavi Kolon" park pinini benimle paylaşır. */
+  ayseParkPin(): boolean {
+    return demoServer().botParkPin(PEOPLE.ayse.uid);
+  },
+  /** Ayşe Moda Sahili'nde `startAt`'te (gün batımı civarı) kesin buluşma kurar. */
+  ayseCreatesEventAt(startAt: number): ReturnType<DemoServer['botCreateSoonEvent']> {
+    return demoServer().botCreateSoonEvent(startAt);
+  },
   /** Ayşe SOS gönderir (acil kişisi benim): tam konum, adres, pil %23, rota. Dönen: sos_id ya da null. */
   ayseSos(): string | null {
     return demoServer().botSos(PEOPLE.ayse.uid);

@@ -2,7 +2,8 @@
  * YALNIZCA web: `F4Markers.tsx` ile aynı props. İşaretler önizleme haritasının (PreviewMap.web) izdüşümüyle ekran
  * koordinatına yerleştirilen View'lardır (FriendMarker.web deseni).
  */
-import { formatAccuracyTr, PING_EMOJI, PING_TEXT, type PlaceNote, type Ping, type SosAlert } from '@konum/core';
+import { formatAccuracyTr, isMapPin, PING_EMOJI, PING_TEXT, type PlaceNote, type Ping, type SosAlert } from '@konum/core';
+import { PinBadge } from '../pins/PinBadge';
 import { useContext } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Avatar, lightColors, PulseRing, Text, useTheme } from '../../ui';
@@ -19,6 +20,15 @@ export function PlaceNoteMarker({ note, selected, mine, onPress }: PlaceNoteMark
   const project = useContext(MapProjectionContext);
   if (!project) return null;
   const p = project(note.position.lat, note.position.lng);
+  if (isMapPin(note)) {
+    return (
+      <View pointerEvents="box-none" style={[styles.abs, { left: p.x - 48, top: p.y - 70, zIndex: selected ? 6 : 4 }]} testID={`map-pin-${note.pin.kind}-${note.note_id}`}>
+        <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${note.pin.kind === 'meet' ? 'Buluşma noktası' : 'Park yeri'}: ${note.text}${mine ? ', senin' : ''}`} style={styles.press}>
+          <PinBadge note={note} selected={selected} />
+        </Pressable>
+      </View>
+    );
+  }
   return (
     <View pointerEvents="box-none" style={[styles.abs, { left: p.x - 20, top: p.y - 50, zIndex: selected ? 5 : 3 }]} testID={`place-note-${note.note_id}`}>
       <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`Yer notu: ${note.text}${mine ? ', senin notun' : ''}`} style={styles.press}>
