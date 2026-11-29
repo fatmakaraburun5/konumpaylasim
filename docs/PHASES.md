@@ -442,3 +442,17 @@ Ayrıntılar [`PHASE15.md`](PHASE15.md) dosyasındadır. Özet:
 
 Geçiş listesi:
 - [ ] Cihazda: gerçek metro / tünel geçişinde rozet, Android ses kanalları ve iOS özel ses dosyaları.
+
+## Faz 16: Firebase entegrasyonu ve canlıya geçiş hazırlığı (uygulandı)
+
+Ayrıntılar [`GO_LIVE.md`](GO_LIVE.md) dosyasındadır. Özet:
+
+| Konu | Ne yapıldı |
+|---|---|
+| Ortam bayrağı | `APP_ENV` = mock (varsayılan; demo / emülatör) · staging · production. Paket kimliği, ad ve Firebase dosyaları ortamdan; `eas.json` profilleri. |
+| Mock sızıntı kapıları | Derleme anı (`config/appEnv.js`), çalışma anı proje denetimi (`src/lib/appEnv.ts`), demo sunucusu yalnız mock'ta, native pakete demo içe aktarımı testi, sunucu `deployEnv.ts`. |
+| Sunucu | `.firebaserc` staging / production takma adları, `functions/.env.<ortam>`, hosting AASA / assetlinks ortama göre doldurulur. |
+| Yükleme | `.github/workflows/firebase-deploy.yml`: önce testler, sonra ortam onaylı `firebase deploy`. |
+| Rehber | Konsol adımları, iOS (APNs .p8, yetenekler), Android (SHA, kanallar), anahtar kısıtları, KVKK, mağaza gerekçeleri, 19 adımlı iki cihazlı test, kontrol listesi. |
+
+Geçiş listesi: GO_LIVE.md §13. Açık: SMS / e-posta sağlayıcı adaptörü (production sunucu kapısı bilerek durur).

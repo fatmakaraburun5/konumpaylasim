@@ -1,0 +1,21 @@
+{
+  "_comment": "SAHTE yapılandırma: yalnızca APP_ENV=mock (Local Emulator Suite, demo-konum). Gerçek projeye bağlanmaz; anahtar geçersizdir.",
+  "project_info": {
+    "project_number": "000000000000",
+    "project_id": "demo-konum",
+    "storage_bucket": "demo-konum.appspot.com",
+    "firebase_url": "http://localhost:9000?ns=demo-konum"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
+        "android_client_info": { "package_name": "com.konumpaylasim.app.dev" }
+      },
+      "oauth_client": [],
+      "api_key": [{ "current_key": "demo-not-a-real-key" }],
+      "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+    }
+  ],
+  "configuration_version": "1"
+}

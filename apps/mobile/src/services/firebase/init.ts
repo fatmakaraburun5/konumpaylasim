@@ -10,7 +10,8 @@
  *    token'sız gider ve zorlamada reddedilirdi.
  * 2. RTDB disk kalıcılığı KAPALI (gizlilik): bir arkadaşın konumu diske yazılmaz, `child_removed`
  *    ile bellekten silinir. Bu ayar veritabanı ilk kullanılmadan önce yapılmalıdır.
- * 3. Geliştirmede emülatörler.
+ * 3. Emülatörler: YALNIZCA `APP_ENV=mock` (Faz 16). staging / production'da emülatör ayarı yok sayılmaz, reddedilir.
+ * 4. Faz 16 ortam kapısı: bağlanılan proje derlemede beklenenle aynı olmalı (src/lib/appEnv.ts).
  */
 import { getApp } from '@react-native-firebase/app';
 import {
@@ -23,6 +24,7 @@ import { connectAuthEmulator, getAuth } from '@react-native-firebase/auth';
 import { connectDatabaseEmulator, getDatabase, setPersistenceEnabled } from '@react-native-firebase/database';
 import { connectFirestoreEmulator, getFirestore } from '@react-native-firebase/firestore';
 import { connectFunctionsEmulator, getFunctions } from '@react-native-firebase/functions';
+import { appEnv as currentAppEnv, assertRuntimeEnv, expectedProjectId } from '../../lib/appEnv';
 
 /** Cloud Functions bölgesi (backend: europe-west1). */
 export const FUNCTIONS_REGION = 'europe-west1';
@@ -61,14 +63,26 @@ async function waitForAppCheck(appCheck: AppCheck): Promise<void> {
 
 async function init(): Promise<void> {
   const app = getApp();
+  // 0) Faz 16 ortam kapısı: yanlış projeye / canlıda emülatöre bağlanmadan ÖNCE dur.
+  const env = currentAppEnv();
+  const useEmulators = env === 'mock';
+  const appCheckDebug = __DEV__ && env !== 'production';
+  assertRuntimeEnv({
+    appEnv: env,
+    projectId: app.options.projectId,
+    expectedProjectId: expectedProjectId(),
+    // staging / production'da emülatör bayrağı kapı ihlalidir (sessizce yok sayılmaz).
+    usingEmulators: useEmulators || process.env.EXPO_PUBLIC_USE_EMULATORS === '1',
+    appCheckDebug,
+  });
 
   // 1) App Check: korunan servislerden önce.
   const debugToken = process.env.EXPO_PUBLIC_APPCHECK_DEBUG_TOKEN || undefined;
   const provider = new ReactNativeFirebaseAppCheckProvider();
   provider.configure({
-    android: { provider: __DEV__ ? 'debug' : 'playIntegrity', debugToken },
+    android: { provider: appCheckDebug ? 'debug' : 'playIntegrity', debugToken: appCheckDebug ? debugToken : undefined },
     // [Varsayım: doğrulanmalı] App Attest iOS 14+; eski cihazlarda DeviceCheck yedeği.
-    apple: { provider: __DEV__ ? 'debug' : 'appAttestWithDeviceCheckFallback', debugToken },
+    apple: { provider: appCheckDebug ? 'debug' : 'appAttestWithDeviceCheckFallback', debugToken: appCheckDebug ? debugToken : undefined },
   });
   let appCheck: AppCheck | null = null;
   try {
@@ -87,7 +101,7 @@ async function init(): Promise<void> {
   }
 
   // 3) Geliştirme: Local Emulator Suite
-  if (__DEV__ && process.env.EXPO_PUBLIC_USE_EMULATORS === '1') {
+  if (useEmulators) {
     const host = process.env.EXPO_PUBLIC_EMULATOR_HOST || 'localhost';
     connectAuthEmulator(getAuth(app), `http://${host}:9099`);
     connectFirestoreEmulator(getFirestore(app), host, 8080);

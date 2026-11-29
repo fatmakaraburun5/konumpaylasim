@@ -302,14 +302,14 @@ describe('Faz 2: barındırma (Universal Links / App Links, web haritası)', () 
   it('AASA: applinks /s/* yolu, uygulama kimliği', () => {
     const aasa = JSON.parse(read('hosting/public/.well-known/apple-app-site-association'));
     const d = aasa.applinks.details[0];
-    expect(d.appIDs[0]).toMatch(/^[A-Z0-9]+\.com\.example\.konum$/);
+    expect(d.appIDs[0]).toMatch(/^[A-Z0-9]+\.com\.konumpaylasim\.app$/);
     expect(d.components.map((c: { '/': string }) => c['/'])).toEqual([`${LINK_PATH_PREFIX}*`]);
   });
 
   it('assetlinks.json: handle_all_urls, paket adı, SHA-256 biçimi', () => {
     const links = JSON.parse(read('hosting/public/.well-known/assetlinks.json'));
     expect(links[0].relation).toEqual(['delegate_permission/common.handle_all_urls']);
-    expect(links[0].target.package_name).toBe('com.example.konum');
+    expect(links[0].target.package_name).toBe('com.konumpaylasim.app');
     for (const p of links[0].target.sha256_cert_fingerprints) expect(p).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
   });
 

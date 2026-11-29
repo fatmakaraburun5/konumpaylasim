@@ -175,15 +175,8 @@ kapatılmalıdır. Kutular yayın sorumlusu tarafından işaretlenir.
       widget), Android pin `tracksViewChanges`, widget'tan 1 saat (kilitli / kilitsiz, uygulama kapalı), token süresi
       dolunca uygulama akışı, hız sınırı, kilit ekranı gizliliği (`PHASE6.md` §9.1).
 
-## Gerçek Firebase projesine geçiş (ertelendi)
+## Gerçek Firebase projesine geçiş
 
-Gerçek Firebase projesinin açılması, yapılandırma dosyalarının (`google-services.json`, `GoogleService-Info.plist`)
-yerleştirilmesi, kural / dizin / Functions / Hosting / Storage dağıtımı, sırlar ve CI dağıtım hattı bu fazın kapsamı
-dışında **ayrı bir işte** yürütülüyor: `firebase-kurulum` dalındaki çalışma (önyükleme ve dağıtım betikleri, GitHub
-Actions iş akışı ve `docs/DEPLOY.md`). O iş birleştirildiğinde:
-
-- [ ] `firebase-kurulum` dalı bu dalla birleştirildi; Faz 6 eklemeleri (`storage.rules`, `firebase.json` storage girdisi,
-      `widget_tokens` kuralı ve TTL, 4 yeni callable, `tokenCallable`'ın kimliksiz çağrılabilirliği) dağıtım
-      betiklerine ve iş akışına eklendi.
-- [ ] Yukarıdaki §7 maddeleri gerçek projeye karşı işaretlendi ve faz belgelerindeki emülatör kabul testleri
-      (`PHASES.md`) gerçek projede bir kez tekrarlandı.
+Faz 16 ile bu iş [`GO_LIVE.md`](GO_LIVE.md) belgesine taşındı: ortam bayrağı (mock / staging / production), konsol
+kurulumu, iOS / Android rehberi, GitHub Actions yükleme iş akışı (`.github/workflows/firebase-deploy.yml`), iki cihazlı
+canlı test ve canlıya geçiş kontrol listesi. Eski `firebase-kurulum` dalı kullanılmıyor.

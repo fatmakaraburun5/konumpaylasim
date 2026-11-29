@@ -8,7 +8,7 @@
 //
 // Sözleşme (apps/web): Vite `base: '/'`, SPA girişi dist/index.html. /s/<token> isteği firebase.json'daki
 // rewrite ile /index.html'e gider; token tarayıcıda okunur, sunucuya hiç gönderilmez (statik dosya).
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -35,11 +35,41 @@ if (existsSync(path.join(webDist, 'index.html'))) {
 // Doğrulama dosyaları web derlemesindekileri EZER (tek kaynak: backend/hosting/public).
 cpSync(publicDir, out, { recursive: true });
 
-const aasa = JSON.parse(readFileSync(path.join(out, '.well-known/apple-app-site-association'), 'utf8'));
-const links = JSON.parse(readFileSync(path.join(out, '.well-known/assetlinks.json'), 'utf8'));
+const aasaPath = path.join(out, '.well-known/apple-app-site-association');
+const linksPath = path.join(out, '.well-known/assetlinks.json');
+const aasa = JSON.parse(readFileSync(aasaPath, 'utf8'));
+const links = JSON.parse(readFileSync(linksPath, 'utf8'));
+
+// Faz 16: ortama göre doldur (yalnızca çıktı klasöründe; depodaki dosyalar yer tutucu kalır).
+//   APP_BUNDLE_ID          com.konumpaylasim.app | com.konumpaylasim.app.staging (iOS bundle = Android paket)
+//   APPLE_TEAM_ID          Apple Developer Team ID
+//   ANDROID_SHA256_CERTS   virgülle ayrılmış imza SHA-256 parmak izleri (Play App Signing + yükleme anahtarı)
+const bundleId = process.env.APP_BUNDLE_ID?.trim();
+const teamId = process.env.APPLE_TEAM_ID?.trim();
+const certs = (process.env.ANDROID_SHA256_CERTS ?? '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+if (certs.some((c) => !/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(c))) {
+  console.error('hosting: ANDROID_SHA256_CERTS biçimi hatalı (AA:BB:… 32 bayt)');
+  process.exit(1);
+}
+for (const d of aasa.applinks.details) {
+  d.appIDs = (d.appIDs ?? []).map((id) => {
+    const [t, ...rest] = id.split('.');
+    return `${teamId || t}.${bundleId || rest.join('.')}`;
+  });
+}
+for (const l of links) {
+  if (bundleId) l.target.package_name = bundleId;
+  if (certs.length) l.target.sha256_cert_fingerprints = certs;
+}
+writeFileSync(aasaPath, JSON.stringify(aasa, null, 2));
+writeFileSync(linksPath, JSON.stringify(links, null, 2));
 const appIds = aasa.applinks.details.flatMap((d) => d.appIDs ?? []);
 const prints = links.flatMap((l) => l.target?.sha256_cert_fingerprints ?? []);
 if (appIds.some((id) => id.startsWith('TEAMID.')) || prints.some((p) => /^(00:)+00$/.test(p))) {
+  if (process.env.DEPLOY_ENV === 'production') {
+    console.error('hosting: üretimde AASA appID (TEAMID) ya da assetlinks SHA-256 yer tutucu olamaz (APPLE_TEAM_ID, ANDROID_SHA256_CERTS).');
+    process.exit(1);
+  }
   console.warn('hosting: UYARI AASA appID (TEAMID) ya da assetlinks SHA-256 hâlâ yer tutucu [Varsayım]; bağlantılar uygulamada açılmaz.');
 }
 console.log(`hosting: ${path.relative(process.cwd(), out) || out} hazır`);

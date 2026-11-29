@@ -1,13 +1,23 @@
 {
   "projects": {
-    "default": "demo-konum"
+    "default": "demo-konum",
+    "staging": "konum-staging",
+    "production": "konum-prod"
   },
   "targets": {
     "demo-konum": {
       "database": {
-        "live": [
-          "demo-konum"
-        ]
+        "live": ["demo-konum"]
+      }
+    },
+    "konum-staging": {
+      "database": {
+        "live": ["konum-staging-default-rtdb"]
+      }
+    },
+    "konum-prod": {
+      "database": {
+        "live": ["konum-prod-default-rtdb"]
       }
     }
   }
