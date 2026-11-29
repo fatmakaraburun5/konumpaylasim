@@ -90,6 +90,12 @@
           "dest_eta": {
             ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 120 && newData.parent().child('dest_state').val() === 'near'"
           },
+          "sig": {
+            ".validate": "newData.isString() && newData.val().matches(/^(weak|under)$/)"
+          },
+          "brk": {
+            ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() > now - 60000 && newData.val() <= now + 1860000"
+          },
           "$other": {
             ".validate": false
           }

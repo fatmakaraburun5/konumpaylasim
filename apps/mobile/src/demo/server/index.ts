@@ -175,6 +175,23 @@ export const demoControls = {
   ayseCreatesEventAt(startAt: number): ReturnType<DemoServer['botCreateSoonEvent']> {
     return demoServer().botCreateSoonEvent(startAt);
   },
+  // --- Faz 15 --------------------------------------------------------------------------------------
+  /** Ayşe metroya / tünele girer: 3 dk önce son paket (`sig: under`), sonra sessiz → "Sinyal zayıf / Kapalı alan". */
+  ayseEntersTunnel(): boolean {
+    return demoServer().botGoesDark(PEOPLE.ayse.uid, 'tunnel', 3 * 60_000);
+  },
+  /** Ayşe molaya çıkar (☕ Moladayım + bitiş): sessizlik rozet DOĞURMAZ. */
+  ayseTakesBreak(): boolean {
+    return demoServer().botGoesDark(PEOPLE.ayse.uid, 'break', 3 * 60_000);
+  },
+  /** Ayşe'nin sinyali geri gelir: taze paket, rozet "Yeniden canlı"ya döner. */
+  ayseBackOnline(): boolean {
+    return demoServer().botBackOnline(PEOPLE.ayse.uid);
+  },
+  /** Kişi tercihiyle bastırılan push sayısı. */
+  contactDroppedCount(): number {
+    return demoServer().contactDropped;
+  },
   /** Ayşe SOS gönderir (acil kişisi benim): tam konum, adres, pil %23, rota. Dönen: sos_id ya da null. */
   ayseSos(): string | null {
     return demoServer().botSos(PEOPLE.ayse.uid);

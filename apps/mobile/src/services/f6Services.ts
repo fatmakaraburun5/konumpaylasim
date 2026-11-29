@@ -18,6 +18,8 @@ import { Image } from 'expo-image';
 import { AppState, Platform } from 'react-native';
 import { authStore, onBeforeSignOut } from '../state/authStore';
 import { currentFavoriteIds, favoritesStore } from '../state/favoritesStore';
+import { contactPrefsStore } from '../state/contactPrefsStore';
+import { resetSignalMemory } from '../state/incomingStore';
 import { friendsStore, selectFriends } from '../state/friendsStore';
 import { profileStore } from '../state/profileStore';
 import { quickShareStore } from '../state/quickShareStore';
@@ -246,6 +248,9 @@ onBeforeSignOut(() => widgetTokens.revoke());
 export async function resetF6State(): Promise<void> {
   await clearWidgetsOnSignOut().catch(() => undefined);
   favoritesStore.getState().reset();
+  // Faz 15: kişi bazlı bildirim tercihinin iyimser kopyası ve sinyal rozeti hafızası da hesapla birlikte sıfırlanır.
+  contactPrefsStore.getState().reset();
+  resetSignalMemory();
   profileStore.getState().reset();
   quickShareStore.getState().reset();
 }

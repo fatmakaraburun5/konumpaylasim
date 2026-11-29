@@ -52,12 +52,14 @@ export function IncomingStrip({ items, names, now, onFocus }: IncomingStripProps
         const name = names[f.senderId] ?? 'Arkadaş';
         const v = f.verified ?? null;
         const warn = v !== null && WARN.has(v.status);
-        const status = warn ? v.statusText : f.freshness === 'live' ? 'Canlı' : formatAgo(f.location.timestamp, now);
+        // Faz 15: kesinti rozeti "Bağlantısı kopmuş olabilir" yerine "Sinyal zayıf / Kapalı alan" der.
+        const sig = f.signal ?? null;
+        const status = sig ? sig.text : warn ? v.statusText : f.freshness === 'live' ? 'Canlı' : formatAgo(f.location.timestamp, now);
         const pct = v?.battery_pct ?? f.location.battery_pct;
         const low = pct !== null && pct <= LOW_BATTERY_PCT;
         const badge = lowBatteryBadge(pct, LOW_BATTERY_PCT);
         // Canlı değilken son doğrulanmış koordinatın zamanı + pil; eşitlenen iz varsa onun notu.
-        const detail = v && v.status !== 'live' ? v.label : null;
+        const detail = sig?.kind === 'gap' ? sig.since : v && v.status !== 'live' ? v.label : null;
         const synced = syncedPointsText(f.trail?.length ?? 0);
         return (
           <View
@@ -84,7 +86,7 @@ export function IncomingStrip({ items, names, now, onFocus }: IncomingStripProps
                   <Text
                     variant="caption"
                     numberOfLines={1}
-                    style={{ color: warn ? colors.warning : f.freshness === 'live' ? colors.live : f.freshness === 'recent' ? colors.primary : colors.stale }}
+                    style={{ color: sig?.kind === 'gap' || warn ? colors.warning : sig?.kind === 'recovered' || f.freshness === 'live' ? colors.live : f.freshness === 'recent' ? colors.primary : colors.stale }}
                   >
                     {status}
                   </Text>

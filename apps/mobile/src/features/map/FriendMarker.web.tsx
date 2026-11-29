@@ -10,7 +10,7 @@
  * Faz 6 (native ile aynı): çerçeveli avatar pini — cinsiyet şeridi (kadın pembe, erkek mavi, bilinmiyorsa gri),
  * fotoğraf (160 px küçük boy) ya da baş harfler, küçük kuyruk; kuyruğun ucu konumdur. Tazelik durum noktasıdır.
  */
-import { formatAgo, FRESHNESS_TEXT, genderRingColor, RECEIVER_STATUS_TEXT, type EpochMs, type Freshness, type ReceiverStatus, type UserId } from '@konum/core';
+import { formatAgo, FRESHNESS_TEXT, genderRingColor, RECEIVER_STATUS_TEXT, type EpochMs, type Freshness, type ReceiverStatus, type SignalBadge, type UserId } from '@konum/core';
 import { useContext } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { now as serverNow } from '../../lib/clock';
@@ -51,6 +51,8 @@ export interface FriendMarkerProps {
   dest?: string | null;
   /** Faz 9: hedefe 200 m kala (`near`) satır vurgulanır. */
   destNear?: boolean;
+  /** Faz 15: "Sinyal zayıf / Kapalı alan" (son bilinen noktada) ya da kısa "Yeniden canlı" rozeti. */
+  signal?: SignalBadge | null;
 }
 
 const DIM: ReadonlySet<ReceiverStatus> = new Set(['offline_suspected', 'stale']);
@@ -90,6 +92,7 @@ export function FriendMarker({
   photo = false,
   dest = null,
   destNear = false,
+  signal = null,
 }: FriendMarkerProps) {
   const { colors, radius } = useTheme();
   const project = useContext(MapProjectionContext);
@@ -100,11 +103,15 @@ export function FriendMarker({
   const av = friend ? friendAvatarProps(friend) : { name, photoUrl: null, gender: null, recyclingKey: null };
   const { x, y } = project(pos.lat, pos.lng);
   const first = name.split(' ')[0] ?? name;
-  const warn = receiverStatus !== undefined && WARN.has(receiverStatus);
-  const dim = receiverStatus !== undefined && DIM.has(receiverStatus) && !selected;
-  const status = warn ? RECEIVER_STATUS_TEXT[receiverStatus] : statusText(freshness, updatedAt ?? timestamp);
-  const statusColor = selected ? colors.onPrimary : warn ? colors.warning : freshness === 'live' ? colors.live : freshness === 'recent' ? colors.primary : colors.stale;
-  const width = warn ? WARN_WIDTH : WIDTH;
+  // Faz 15: kesinti rozeti "Bağlantısı kopmuş olabilir" yerine geçer; pin soluklaşmaz (kişi durmadı, sinyal yok).
+  const gap = signal?.kind === 'gap';
+  const back = signal?.kind === 'recovered';
+  const warn = gap || (receiverStatus !== undefined && WARN.has(receiverStatus));
+  const dim = !gap && receiverStatus !== undefined && DIM.has(receiverStatus) && !selected;
+  const status = gap ? signal!.text : back ? signal!.text : warn ? RECEIVER_STATUS_TEXT[receiverStatus!] : statusText(freshness, updatedAt ?? timestamp);
+  const subline = gap ? signal!.since : warn ? verifiedLabel : null;
+  const statusColor = selected ? colors.onPrimary : warn ? colors.warning : back || freshness === 'live' ? colors.live : freshness === 'recent' ? colors.primary : colors.stale;
+  const width = warn || back ? WARN_WIDTH : WIDTH;
   const sos = pulse === 'sos';
   const ring = sos ? lightColors.danger : selected ? colors.primary : colors.ringGap;
   const tailColor = sos ? lightColors.danger : selected ? colors.primary : genderRingColor(av.gender);
@@ -123,7 +130,7 @@ export function FriendMarker({
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={`${sos ? 'Acil durum: ' : ''}${name} konumu, ${status}${warn && verifiedLabel ? `, ${verifiedLabel}` : ''}${note ? `, not: ${note}` : ''}${dest ? `, ${dest}` : ''}${photo ? ', anlık fotoğraf var' : ''}`}
+        accessibilityLabel={`${sos ? 'Acil durum: ' : ''}${name} konumu, ${status}${subline ? `, ${subline}` : ''}${note ? `, not: ${note}` : ''}${dest ? `, ${dest}` : ''}${photo ? ', anlık fotoğraf var' : ''}`}
         accessibilityState={{ selected }}
         style={styles.press}
       >
@@ -146,6 +153,13 @@ export function FriendMarker({
               </Text>
             </View>
           ) : null}
+          {gap ? (
+            <View testID={`friend-marker-signal-${id}`} style={[styles.photoBadge, styles.signalBadge, { backgroundColor: colors.surface, borderColor: colors.warning }]}>
+              <Text style={styles.photoGlyph} maxFontSizeMultiplier={1}>
+                📶
+              </Text>
+            </View>
+          ) : null}
         </View>
         <View testID={`friend-marker-tail-${id}`} style={[styles.tail, { borderTopColor: tailColor }]} />
         <View
@@ -161,14 +175,14 @@ export function FriendMarker({
               {` · ${status}`}
             </Text>
           </Text>
-          {warn && verifiedLabel ? (
+          {subline ? (
             <Text
               variant="caption"
               numberOfLines={1}
               maxFontSizeMultiplier={1}
               style={{ color: selected ? colors.onPrimary : colors.textSecondary, fontSize: 11, lineHeight: 14, textAlign: 'center' }}
             >
-              {verifiedLabel}
+              {subline}
             </Text>
           ) : null}
         </View>
@@ -233,4 +247,5 @@ const styles = StyleSheet.create({
   note: { marginTop: 2, paddingHorizontal: 6, paddingVertical: 1, maxWidth: WIDTH, borderWidth: 1 },
   photoBadge: { position: 'absolute', top: -2, right: -4, width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   photoGlyph: { fontSize: 10, lineHeight: 12 },
+  signalBadge: { right: undefined, left: -4 },
 });

@@ -1,4 +1,4 @@
-import { genderRingColor, type EpochMs, type Freshness, type ReceiverStatus, type UserId } from '@konum/core';
+import { formatClock, genderRingColor, type EpochMs, type Freshness, type ReceiverStatus, type SignalBadge, type UserId } from '@konum/core';
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { MarkerAnimated, type AnimatedRegion, type MapMarkerProps } from 'react-native-maps';
@@ -32,6 +32,8 @@ export interface FriendMarkerProps {
   dest?: string | null;
   /** Faz 9: hedefe 200 m kala (`near`) satır vurgulanır. */
   destNear?: boolean;
+  /** Faz 15: "Sinyal zayıf / Kapalı alan" (son bilinen noktada) ya da kısa "Yeniden canlı" rozeti. */
+  signal?: SignalBadge | null;
 }
 
 const DIM: ReadonlySet<ReceiverStatus> = new Set(['offline_suspected', 'stale']);
@@ -62,11 +64,11 @@ const PHOTO_WAIT_MAX_MS = 5_000;
 const SETTLE_MS = 600;
 
 /** Çapa: kuyruk ucu (konum) / toplam yükseklik. Saf; testte de kullanılır. */
-export function friendMarkerAnchor(opts: { pulse: boolean; note: boolean; dest?: boolean }): { x: number; y: number } {
+export function friendMarkerAnchor(opts: { pulse: boolean; note: boolean; dest?: boolean; signal?: boolean }): { x: number; y: number } {
   const box = opts.pulse ? PULSE_BOX : BUBBLE + TAIL_H;
   const bubbleTop = opts.pulse ? (PULSE_BOX - BUBBLE) / 2 : 0;
   const tip = bubbleTop + BUBBLE + TAIL_H - 1;
-  const total = box + LABEL_H + (opts.note ? NOTE_H : 0) + (opts.dest ? DEST_H : 0);
+  const total = box + LABEL_H + (opts.note ? NOTE_H : 0) + (opts.dest ? DEST_H : 0) + (opts.signal ? NOTE_H : 0);
   return { x: 0.5, y: Math.min(1, tip / total) };
 }
 
@@ -98,8 +100,11 @@ export function FriendMarker({
   photo = false,
   dest = null,
   destNear = false,
+  signal = null,
 }: FriendMarkerProps) {
-  const dim = status !== undefined && DIM.has(status);
+  // Faz 15: kesinti rozeti varken pin soluklaşmaz (kişi durmadı, yalnızca sinyal yok).
+  const gap = signal?.kind === 'gap';
+  const dim = status !== undefined && DIM.has(status) && !gap;
   const { colors, radius } = useTheme();
   const coordinate = useMarkerMotion(lat, lng, timestamp);
   const friend = useFriendsById()[uid ?? ''];
@@ -117,13 +122,13 @@ export function FriendMarker({
     // Fotoğraf henüz çizilmediyse onLoad beklenir (en çok PHOTO_WAIT_MAX_MS).
     const t = setTimeout(() => setTracks(false), photoReady ? SETTLE_MS : PHOTO_WAIT_MAX_MS);
     return () => clearTimeout(t);
-  }, [freshness, batteryPct, name, selected, colors, dim, note, pulse, photoUrl, av.gender, photoReady, photo, dest, destNear]);
+  }, [freshness, batteryPct, name, selected, colors, dim, note, pulse, photoUrl, av.gender, photoReady, photo, dest, destNear, signal?.kind, signal?.last_at]);
 
   const sos = pulse === 'sos';
   const outline = sos ? lightColors.danger : selected ? colors.primary : colors.ringGap;
   const ring = genderRingColor(av.gender);
   const tailColor = sos ? lightColors.danger : selected ? colors.primary : ring;
-  const anchor = friendMarkerAnchor({ pulse: pulse !== null, note: !!note, dest: !!dest });
+  const anchor = friendMarkerAnchor({ pulse: pulse !== null, note: !!note, dest: !!dest, signal: !!signal });
   const badgeInset = pulse ? (PULSE_BOX - BUBBLE) / 2 - 4 : 0;
 
   return (
@@ -134,7 +139,7 @@ export function FriendMarker({
       // Nabız halkası canlandığı sürece bit eşlem yeniden çizilmeli.
       tracksViewChanges={tracks || pulse !== null}
       onPress={onPress}
-      accessibilityLabel={`${sos ? 'Acil durum: ' : ''}${name} konumu${dim ? ', bağlantısı kopmuş olabilir' : ''}${note ? `, not: ${note}` : ''}${dest ? `, ${dest}` : ''}${photo ? ', anlık fotoğraf var' : ''}`}
+      accessibilityLabel={`${sos ? 'Acil durum: ' : ''}${name} konumu${gap ? `, ${signal!.text}, ${signal!.since ?? ''}` : dim ? ', bağlantısı kopmuş olabilir' : ''}${note ? `, not: ${note}` : ''}${dest ? `, ${dest}` : ''}${photo ? ', anlık fotoğraf var' : ''}`}
       zIndex={sos ? 4 : selected ? 2 : 1}
     >
       <View style={[styles.wrap, dim && !selected && !sos ? styles.dim : null]}>
@@ -178,6 +183,13 @@ export function FriendMarker({
           <View style={[styles.note, { backgroundColor: destNear ? colors.liveSoft : colors.surface, borderColor: destNear ? colors.live : colors.border, borderRadius: radius.sm }]}>
             <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={1} style={{ color: destNear ? colors.live : colors.text, fontSize: 11, lineHeight: 14, fontWeight: destNear ? '700' : undefined }}>
               {`🏁 ${dest}`}
+            </Text>
+          </View>
+        ) : null}
+        {signal ? (
+          <View style={[styles.note, { backgroundColor: gap ? colors.surface : colors.liveSoft, borderColor: gap ? colors.warning : colors.live, borderRadius: radius.sm }]}>
+            <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={1} style={{ color: gap ? colors.warning : colors.live, fontSize: 11, lineHeight: 14, fontWeight: '700' }}>
+              {gap ? `📶 ${signal.text} · ${formatClock(signal.last_at)}` : `✓ ${signal.text}`}
             </Text>
           </View>
         ) : null}

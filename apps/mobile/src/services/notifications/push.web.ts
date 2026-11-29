@@ -45,9 +45,13 @@ export function batteryLowContent(m: PushLike): { title: string; body: string } 
 }
 
 async function handleForegroundMessage(m: PushLike): Promise<void> {
+  // Faz 15: sunucunun kişi işareti (`cn`: quiet | hi:<ses>) gösterilen bildirime taşınır (kabuk sessiz / öne çıkan çizer).
+  const cn = typeof m.data?.cn === 'string' ? m.data.cn : null;
+  const schedule = (req: Parameters<typeof Notifications.scheduleNotificationAsync>[0]) =>
+    Notifications.scheduleNotificationAsync(cn ? { ...req, content: { ...req.content, data: { ...(req.content.data ?? {}), cn } } } : req);
   const content = batteryLowContent(m);
   if (content) {
-    await Notifications.scheduleNotificationAsync({
+    await schedule({
       content: { title: content.title, body: content.body, data: { type: 'battery_low', share_id: m.data?.share_id ?? null } },
       trigger: null,
     });
@@ -60,7 +64,7 @@ async function handleForegroundMessage(m: PushLike): Promise<void> {
     routeF5Received(m.data);
     const f5 = f5ForegroundContent(m, { includeMeetup: demoScreenLocked() });
     if (!f5) return;
-    await Notifications.scheduleNotificationAsync({
+    await schedule({
       content: { title: f5.title, body: f5.body, data: f5.data, interruptionLevel: f5.interruptionLevel },
       trigger: { channelId: f5.channelId },
     });
@@ -71,7 +75,7 @@ async function handleForegroundMessage(m: PushLike): Promise<void> {
     routeF6Received(m.data);
     const f6 = f6ForegroundContent(m);
     if (!f6) return;
-    await Notifications.scheduleNotificationAsync({
+    await schedule({
       content: { title: f6.title, body: f6.body, data: f6.data, interruptionLevel: f6.interruptionLevel },
       trigger: { channelId: f6.channelId },
     });
@@ -80,7 +84,7 @@ async function handleForegroundMessage(m: PushLike): Promise<void> {
   // Konum İste: Onayla / Reddet eylemli bildirim kartı (demo kabuğu eylemleri çizer).
   const lr = locationRequestLocalContent(m, (id) => selectFriends(friendsStore.getState()).find((f) => f.uid === id)?.displayName || null);
   if (lr) {
-    await Notifications.scheduleNotificationAsync({
+    await schedule({
       content: { title: lr.title, body: lr.body, data: lr.data, interruptionLevel: 'active', ...(lr.categoryIdentifier ? { categoryIdentifier: lr.categoryIdentifier } : {}) },
       trigger: { channelId: lr.channelId },
     });
@@ -91,7 +95,7 @@ async function handleForegroundMessage(m: PushLike): Promise<void> {
     routeF7Received(m.data);
     const f7 = f7ForegroundContent(m, (id) => selectFriends(friendsStore.getState()).find((f) => f.uid === id)?.displayName || null);
     if (!f7) return;
-    await Notifications.scheduleNotificationAsync({
+    await schedule({
       content: { title: f7.title, body: f7.body, data: f7.data, interruptionLevel: f7.interruptionLevel },
       trigger: { channelId: f7.channelId },
     });
@@ -101,7 +105,7 @@ async function handleForegroundMessage(m: PushLike): Promise<void> {
     routeF8Received(m.data);
     const f8 = f8ForegroundContent(m, (id) => selectFriends(friendsStore.getState()).find((f) => f.uid === id)?.displayName || null);
     if (!f8) return;
-    await Notifications.scheduleNotificationAsync({
+    await schedule({
       content: { title: f8.title, body: f8.body, data: f8.data, interruptionLevel: f8.interruptionLevel },
       trigger: { channelId: f8.channelId },
     });
@@ -113,7 +117,7 @@ async function handleForegroundMessage(m: PushLike): Promise<void> {
     routeF9Received(m.data);
     const f9 = f9ForegroundContent(m, (id) => selectFriends(friendsStore.getState()).find((f) => f.uid === id)?.displayName || null);
     if (!f9) return;
-    await Notifications.scheduleNotificationAsync({
+    await schedule({
       content: { title: f9.title, body: f9.body, data: f9.data, interruptionLevel: f9.interruptionLevel },
       trigger: { channelId: f9.channelId },
     });
@@ -121,7 +125,7 @@ async function handleForegroundMessage(m: PushLike): Promise<void> {
   }
   const f4 = f4ForegroundContent(m, { includePing: demoScreenLocked() });
   if (!f4) return;
-  await Notifications.scheduleNotificationAsync({
+  await schedule({
     content: { title: f4.title, body: f4.body, data: f4.data, interruptionLevel: f4.interruptionLevel },
     trigger: { channelId: f4.channelId },
   });

@@ -63,6 +63,7 @@ import { Faz11Section } from './Faz11.web';
 import { Faz12Section, LiveIsland } from './Faz12.web';
 import { Faz13Section } from './Faz13.web';
 import { Faz14Section } from './Faz14.web';
+import { Faz15Section } from './Faz15.web';
 
 const WIDE_MIN = 900;
 const SCREEN_W = 390;
@@ -413,6 +414,7 @@ function DemoPanel({ showNotice, onNavigate, padding, footer }: { showNotice: bo
       <Faz12Section renderRow={renderRow} />
       <Faz13Section renderRow={renderRow} />
       <Faz14Section renderRow={renderRow} />
+      <Faz15Section renderRow={renderRow} />
       <PermissionsSection renderRow={renderRow} />
 
       {showNotice ? (

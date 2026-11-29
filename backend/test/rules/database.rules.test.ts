@@ -339,6 +339,16 @@ describe('Faz 4', () => {
     await assertFails(sender.ref(livePathOf(p)).set({ ...deliveredFor(p), dest_name: 'Ev', dest_state: 'near', dest_eta: 121 }));
   });
 
+  it('Faz 15: sig yalnızca weak / under; brk yalnızca ≤ 31 dk ileride', async () => {
+    const p = await seedPair();
+    const sender = await clientDb(p.sender_id);
+    await assertSucceeds(sender.ref(livePathOf(p)).set({ ...deliveredFor(p), sig: 'under' }));
+    await assertSucceeds(sender.ref(livePathOf(p)).set({ ...deliveredFor(p), sig: 'weak', brk: Date.now() + 15 * 60_000 }));
+    await assertFails(sender.ref(livePathOf(p)).set({ ...deliveredFor(p), sig: 'tunel' }));
+    await assertFails(sender.ref(livePathOf(p)).set({ ...deliveredFor(p), brk: Date.now() + 2 * 3_600_000 }));
+    await assertFails(sender.ref(livePathOf(p)).set({ ...deliveredFor(p), brk: 'sonra' }));
+  });
+
   it('ping_inbox: yalnızca alıcı okur ve siler; kimse yazamaz; ping_expiry kapalı', async () => {
     const to = uid('r');
     const path = `ping_inbox/${to}/p1`;

@@ -74,6 +74,7 @@ import {
   type StatusNote,
   type TrackingProfileId,
   type UserId,
+  signalHintOf,
 } from '@konum/core';
 import { AppState } from 'react-native';
 import { toKonumError } from '../../lib/errors';
@@ -108,6 +109,7 @@ import {
 import { hydrateLinkStops, isLinkBlocked } from '../../state/linkStops';
 import { hydratePublishHold, isPublishHeld } from '../../state/publishHold';
 import { breakHoldsPublishing } from '../../state/breakHold';
+import { loadBreak } from '../../state/persist';
 import { hydrateStopIntents, isShareBlocked } from '../../state/stopIntents';
 import { lastActivityEvent } from './adaptive/activitySource';
 import { createAdaptiveController, type AdaptiveController, type ObserveResult } from './adaptive/adaptiveController';
@@ -735,7 +737,12 @@ async function processSamples(
   const noteExtras = targets.length ? statusNoteExtras(await d.statusNote(uid).catch(() => null), now) : {};
   // Faz 9: fotoğraf / hedef değişince de yayın zorlanır (Faz 9 alanı yoksa anahtar Faz 4'teki gibi kalır).
   const f9Key = targets.length ? f9ExtrasKey(f9Extras) : '';
-  const noteKey = (noteExtras.note ?? '') + (f9Key ? `#${f9Key}` : '');
+  // Faz 15: sinyal ipucu (tünel / metro / kapalı alan) + mola bitişi. İpucu değişince yayın zorlanır.
+  const prevAcc = sorted.length > 1 ? (events.filter((e) => e.type === 'fix').slice(-2)[0] as { accuracy?: number } | undefined)?.accuracy ?? null : cursor.lastAccuracy ?? null;
+  const sig = signalHintOf({ accuracy: norm.sample.accuracy, prevAccuracy: prevAcc, speed_mps: norm.sample.speed_mps, moving: activity === 'automotive' || activity === 'running' || activity === 'cycling' });
+  const brk = targets.length ? await loadBreak().catch(() => null) : null;
+  const f15Extras = { ...(sig ? { sig } : {}), ...(brk && brk.uid === uid && brk.until > now ? { brk: brk.until } : {}) };
+  const noteKey = (noteExtras.note ?? '') + (f9Key ? `#${f9Key}` : '') + (sig ? `~${sig}` : '');
   const noteChanged = targets.length > 0 && (cursor.lastNoteKey ?? '') !== noteKey;
   const force = cursor.lastTargetsKey !== key || needsHeartbeatAnnounce(obs.lastSentHb, plan) || lowFired.length > 0 || noteChanged || lastGasp;
   const decision = shouldPublish(cursor.lastPublished, { sample: norm.sample, battery_pct: pubPct, activity }, plan.profile, now, force);
@@ -769,7 +776,7 @@ async function processSamples(
     // Arkadaşlar ve bağlantılar AYRI yazmalarla: birinin kural reddi diğerini düşürmez.
     const extras = { hb };
     // Faz 4: not yalnızca arkadaş paketlerine (bağlantı izleyicilerine gitmez). Faz 9: fotoğraf ve hedef de.
-    const friendExtras = { hb, ...noteExtras, ...f9Extras };
+    const friendExtras = { hb, ...noteExtras, ...f9Extras, ...f15Extras };
     const friendResult: PublishResult | null = finalTargets.length
       ? await publishSample(
           { sample: norm.sample, device: pubDevice, senderId: uid, targets: finalTargets, now, activity, extras: friendExtras },
@@ -839,6 +846,7 @@ async function processSamples(
         lastTargetsKey: combinedTargetsKey(sentFriends, sentLinks),
         lastLiveTs,
         ...(sentFriends.length ? { lastNoteKey: noteKey } : {}),
+        lastAccuracy: norm.sample.accuracy,
       });
     } else if (failedTargets.length) {
       await saveCursor({ lastPublished, lastTargetsKey: key });

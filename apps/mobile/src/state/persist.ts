@@ -136,6 +136,8 @@ export interface PersistedCursor {
   lastLiveTs: EpochMs | null;
   /** Faz 4: son yayınlanan paketlerdeki durum notu etiketi ('' = notsuz). Değişince hemen yayın zorlanır. */
   lastNoteKey?: string | null;
+  /** Faz 15: son örneğin doğruluğu (sinyal ipucu `signalHintOf` sıçrama karşılaştırması). */
+  lastAccuracy?: number | null;
 }
 
 const TargetSchema = z.object({
@@ -184,6 +186,7 @@ const CursorSchema = z.object({
   authMissingSince: z.number().nullable().default(null),
   lastLiveTs: z.number().nullable().default(null),
   lastNoteKey: z.string().nullable().default(null),
+  lastAccuracy: z.number().nullable().default(null),
 });
 
 const ProfileSchema = z.object({

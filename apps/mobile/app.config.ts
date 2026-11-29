@@ -242,7 +242,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         icon: './assets/notification-icon.png',
         color: '#2563EB',
         // Faz 7: SOS alarm sesi (iOS paketine `sos_alarm.wav`, Android `res/raw/sos_alarm`; core `SOS_ALARM_SOUND`).
-        sounds: ['./assets/sounds/sos_alarm.wav'],
+        // Faz 15: kişi bazlı öne çıkarma sesleri (core CONTACT_SOUNDS; Android res/raw, iOS paket).
+        sounds: ['./assets/sounds/sos_alarm.wav', './assets/sounds/konum_chime.wav', './assets/sounds/konum_bell.wav', './assets/sounds/konum_pulse.wav'],
       },
     ],
     '@react-native-firebase/app',

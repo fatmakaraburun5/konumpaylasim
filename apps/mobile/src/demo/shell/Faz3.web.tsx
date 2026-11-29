@@ -23,6 +23,8 @@ import {
   type MotionState,
   type ReceivedFix,
   type TrackingPlanRow,
+  CONTACT_SOUND_LABEL,
+  type ContactSound,
 } from '@konum/core';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
@@ -706,7 +708,15 @@ function NoticeActions({ n, dark, onDone }: { n: DemoNotification; dark: boolean
   );
 }
 
-function NoticeCard({ title, body, at, dark, testID, sos, actions }: { title: string; body: string; at: number | null; dark: boolean; testID?: string; sos?: boolean; actions?: ReactNode }) {
+/** Faz 15: kişi bazlı işaret → başlık etiketi ("SESSİZ" / "ÖNE ÇIKAN · Çan"). */
+function contactTag(n: DemoNotification): string | null {
+  const cn = n.data?.cn;
+  if (cn === 'quiet') return '🔕 SESSİZ KİŞİ';
+  if (typeof cn === 'string' && cn.startsWith('hi:')) return `🔔 ÖNE ÇIKAN · ${CONTACT_SOUND_LABEL[cn.slice(3) as ContactSound] ?? 'Varsayılan'}`;
+  return null;
+}
+
+function NoticeCard({ title, body, at, dark, testID, sos, actions, tag }: { title: string; body: string; at: number | null; dark: boolean; testID?: string; sos?: boolean; actions?: ReactNode; tag?: string | null }) {
   return (
     <View
       testID={testID}
@@ -716,12 +726,14 @@ function NoticeCard({ title, body, at, dark, testID, sos, actions }: { title: st
         { backgroundColor: dark ? 'rgba(30, 41, 59, 0.72)' : 'rgba(255, 255, 255, 0.92)', borderColor: dark ? 'rgba(148,163,184,0.25)' : 'rgba(15,23,42,0.06)' },
         // Faz 4: SOS kritik bildirim görünümü (kırmızı kenar + zemin).
         sos ? { backgroundColor: dark ? 'rgba(127, 29, 29, 0.85)' : 'rgba(254, 226, 226, 0.97)', borderColor: '#DC2626', borderWidth: 2 } : null,
+        tag?.startsWith('🔔') ? { borderColor: '#7C3AED', borderWidth: 2 } : null,
+        tag?.startsWith('🔕') ? { opacity: 0.8 } : null,
       ]}
     >
       <View style={styles.noticeHead}>
         <AppGlyph />
         <Text variant="caption" style={{ flex: 1, color: sos ? (dark ? '#FECACA' : '#B91C1C') : dark ? 'rgba(255,255,255,0.75)' : '#475569', letterSpacing: 0.4 }} maxFontSizeMultiplier={1}>
-          {sos ? 'KONUM · ACİL DURUM' : 'KONUM'}
+          {sos ? 'KONUM · ACİL DURUM' : tag ? `KONUM · ${tag}` : 'KONUM'}
         </Text>
         <Text variant="caption" style={{ color: dark ? 'rgba(255,255,255,0.6)' : '#64748B', fontWeight: '400' }} maxFontSizeMultiplier={1}>
           {at === null || Date.now() - at < MINUTE ? 'şimdi' : `${Math.floor((Date.now() - at) / MINUTE)} dk önce`}
@@ -751,7 +763,8 @@ export function PushBanner() {
     const t = setTimeout(() => setHidden((h) => new Set(h).add(latest.identifier)), isSosPush(latest) ? 15000 : 7000);
     return () => clearTimeout(t);
   }, [latest, hidden]);
-  if (!latest || hidden.has(latest.identifier) || d.locked) return null;
+  // Faz 15: sessiz kişinin bildirimi afiş olarak düşmez (yalnızca bildirim merkezinde / kilit ekranında durur).
+  if (!latest || hidden.has(latest.identifier) || d.locked || latest.data?.cn === 'quiet') return null;
   return (
     <Pressable
       accessibilityRole="button"
@@ -769,6 +782,7 @@ export function PushBanner() {
         at={latest.date}
         dark={scheme === 'dark'}
         sos={isSosPush(latest)}
+        tag={contactTag(latest)}
         actions={<NoticeActions n={latest} dark={scheme === 'dark'} onDone={() => setHidden((h) => new Set(h).add(latest.identifier))} />}
       />
     </Pressable>
@@ -816,7 +830,7 @@ export function LockScreen() {
                 openPush(p);
               }}
             >
-              <NoticeCard title={p.title} body={p.body} at={p.date} dark sos={isSosPush(p)} actions={<NoticeActions n={p} dark />} />
+              <NoticeCard title={p.title} body={p.body} at={p.date} dark sos={isSosPush(p)} tag={contactTag(p)} actions={<NoticeActions n={p} dark />} />
             </Pressable>
           ) : (
             <NoticeCard key={p.identifier} title={p.title} body={p.body} at={p.date} dark />

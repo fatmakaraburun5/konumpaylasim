@@ -24,6 +24,7 @@ import type { ShareMode } from './duration';
 import type { Gender } from './profile';
 import type { InvisibleState } from './invisible';
 import type { ProfileConsent } from './consent';
+import type { ContactNotifyPref } from './contactNotify';
 
 export type UserId = string;
 export type ShareId = string;
@@ -56,6 +57,9 @@ export interface UserProfile {
   // --- Faz 7 (isteğe bağlı) ---
   /** Pil paylaşımı / "yola çıktı" tercihi; yalnızca `privacy_settings_set` yazar. Okurken `parsePrivacy`. */
   privacy?: Partial<PrivacySettings> | null;
+  // --- Faz 15 (isteğe bağlı) ---
+  /** Kişi bazlı bildirim tercihleri; yalnızca `contact_pref_set` yazar. Okurken `parseContactPrefs`. */
+  contact_prefs?: Record<UserId, ContactNotifyPref> | null;
 }
 
 /**

@@ -18,6 +18,8 @@ import {
   type ReceivedFix,
   type ShareId,
   type UserId,
+  signalBadgeOf,
+  type SignalBadge,
 } from '@konum/core';
 import { useMemo } from 'react';
 import { useStore } from 'zustand';
@@ -41,6 +43,35 @@ export interface IncomingFriendLocation {
   verified?: LastVerifiedLocation | null;
   /** Faz 3: çevrimdışıyken kaydedilip sonradan eşitlenen noktalar (eskiden yeniye; kesikli çizgi). */
   trail?: readonly TrailFix[];
+  /** Faz 15: "Sinyal zayıf / Kapalı alan" ya da kısa "Yeniden canlı" rozeti (core `signalBadgeOf`). */
+  signal?: SignalBadge | null;
+}
+
+/**
+ * Faz 15: kişi başına son "kesinti" rozetinin görüldüğü an (yalnızca bellek). Sinyal dönünce ilk dakikada
+ * "Yeniden canlı" notu bununla çıkar; uygulama yeniden açılınca sıfırdan başlar (zararsız).
+ */
+const gapSeenAt = new Map<UserId, EpochMs>();
+
+export function signalFor(loc: DeliveredLocation, v: LastVerifiedLocation | null, now: EpochMs): SignalBadge | null {
+  if (!v) return null;
+  const b = signalBadgeOf({
+    status: v.status,
+    recorded_at: v.recorded_at,
+    server_ts: loc.server_ts,
+    hbMs: v.hbMs,
+    sig: loc.sig ?? null,
+    brk: loc.brk ?? null,
+    lastGapSeenAt: gapSeenAt.get(loc.sender_id) ?? null,
+    now,
+  });
+  if (b?.kind === 'gap') gapSeenAt.set(loc.sender_id, now);
+  else if (!b && gapSeenAt.has(loc.sender_id) && v.status === 'live' && now - loc.server_ts > 60_000) gapSeenAt.delete(loc.sender_id);
+  return b;
+}
+
+export function resetSignalMemory(): void {
+  gapSeenAt.clear();
 }
 
 /** Paket / iz noktası → core alıcı ölçümü. */
@@ -147,15 +178,17 @@ export function selectVisibleIncoming(
     } else if (isExpired(loc, now)) continue;
     // Paylaşım başlamadan önceki (eski oturum) iz noktaları gösterilmez.
     const trail = (s.trails?.[loc.share_id] ?? []).filter((p) => !share || p.timestamp >= share.started_at);
+    // İz noktaları `hb` taşımaz: durum hesabı gönderenin canlı paketteki kalp atışıyla yapılır.
+    const verified = lastVerifiedLocation([toReceivedFix(loc), ...trail.map((p) => ({ ...toReceivedFix(p), hb: loc.hb ?? null }))], now, offsetAt);
     out.push({
       shareId: loc.share_id,
       senderId: loc.sender_id,
       location: loc,
       freshness: freshness(loc, now),
       expiresAt: share ? share.expires_at : loc.expires_at,
-      // İz noktaları `hb` taşımaz: durum hesabı gönderenin canlı paketteki kalp atışıyla yapılır.
-      verified: lastVerifiedLocation([toReceivedFix(loc), ...trail.map((p) => ({ ...toReceivedFix(p), hb: loc.hb ?? null }))], now, offsetAt),
+      verified,
       trail,
+      signal: signalFor(loc, verified, now),
     });
   }
   return out.sort((a, b) => b.location.timestamp - a.location.timestamp);
