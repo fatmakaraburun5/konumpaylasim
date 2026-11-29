@@ -79,6 +79,7 @@ import {
   SafeReturnStartRequestSchema,
   SafeReturnUpdateRequestSchema,
 } from '@konum/core';
+import { assertDeployEnv } from './deployEnv';
 import { setGlobalOptions } from 'firebase-functions';
 import { onDocumentWritten } from 'firebase-functions/firestore';
 import * as logger from 'firebase-functions/logger';
@@ -86,7 +87,7 @@ import { onSchedule } from 'firebase-functions/scheduler';
 import { onTaskDispatched } from 'firebase-functions/tasks';
 import { reconcileShare } from './acl';
 import { callable, tokenCallable } from './callable';
-import { MAPS_CALLABLE_SECRETS, MAX_INSTANCES, REGION } from './config';
+import { IS_EMULATOR, IS_LOCAL_TEST, MAPS_CALLABLE_SECRETS, MAX_INSTANCES, REGION, projectId } from './config';
 import type { LinkShareDoc, ShareDoc } from './docs';
 import {
   friendRequestCancel,
@@ -167,6 +168,14 @@ import { reconcileLink } from './linkAcl';
 import type { ExpiryTaskPayload } from './tasks';
 
 setGlobalOptions({ region: REGION, maxInstances: MAX_INSTANCES });
+
+/**
+ * Faz 16: ortam kapısı (bkz. deployEnv.ts). Emülatörde ve yerel testte atlanır; staging / production'da yanlış
+ * yapılandırma yüklemeyi keşif aşamasında durdurur.
+ */
+if (!IS_EMULATOR && !IS_LOCAL_TEST) {
+  assertDeployEnv({ env: process.env, projectId: projectId(), isEmulator: false });
+}
 
 // --- hesap ---
 export const user_bootstrap = callable('user_bootstrap', UserBootstrapSchema, userBootstrap);

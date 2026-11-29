@@ -7,16 +7,46 @@
  */
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
-/** [Varsayım] Gerçek paket kimliği mağaza hesabı açılınca belirlenecek. */
-const BUNDLE_ID = 'com.example.konum';
+declare const __dirname: string;
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const appEnvRules = require('./config/appEnv.js') as typeof import('./config/appEnv.js');
 
 const env = (name: string): string | undefined => {
   const v = process.env[name];
   return v && v.trim().length > 0 ? v.trim() : undefined;
 };
 
-const GOOGLE_SERVICES_JSON = env('GOOGLE_SERVICES_JSON') ?? './firebase/google-services.json';
-const GOOGLE_SERVICE_INFO_PLIST = env('GOOGLE_SERVICE_INFO_PLIST') ?? './firebase/GoogleService-Info.plist';
+/**
+ * Faz 16: çalışma ortamı `APP_ENV` = mock | staging | production (bkz. config/appEnv.js, docs/GO_LIVE.md).
+ * Paket kimliği, görünen ad ve Firebase yapılandırma dosyaları ortamdan türetilir; staging / production'da
+ * kapılardan biri tutmazsa derleme DURUR (mock veri ya da emülatör ayarı canlıya sızmasın).
+ */
+const APP_ENV = appEnvRules.resolveAppEnv(process.env);
+const PROFILE = appEnvRules.envProfile(APP_ENV);
+const BUNDLE_ID = PROFILE.bundleId;
+const FIREBASE_PROJECT_ID = APP_ENV === 'mock' ? appEnvRules.MOCK_PROJECT_ID : (env('FIREBASE_PROJECT_ID') ?? '');
+
+const GOOGLE_SERVICES_JSON = env('GOOGLE_SERVICES_JSON') ?? PROFILE.googleServicesJson;
+const GOOGLE_SERVICE_INFO_PLIST = env('GOOGLE_SERVICE_INFO_PLIST') ?? PROFILE.googleServiceInfoPlist;
+
+{
+  const violations = appEnvRules.buildViolations(APP_ENV, process.env, {
+    root: __dirname,
+    googleServicesJson: GOOGLE_SERVICES_JSON,
+    googleServiceInfoPlist: GOOGLE_SERVICE_INFO_PLIST,
+    bundleId: BUNDLE_ID,
+  });
+  if (violations.length > 0) {
+    const msg = `[konum] ${APP_ENV} derlemesi durduruldu:\n - ${violations.join('\n - ')}`;
+    // Web önizlemesi (expo export -p web) Firebase dosyası gerektirmez; native derleme (prebuild / EAS) gerektirir.
+    if (env('KONUM_SKIP_ENV_GATE') === '1' && APP_ENV !== 'production') console.warn(msg);
+    else throw new Error(msg);
+  }
+}
+
+/** Gizlilik politikası ve KVKK aydınlatma metni bağlantıları (mağaza formu + uygulama içi Gizlilik Merkezi). */
+const PRIVACY_POLICY_URL = env('PRIVACY_POLICY_URL') ?? null;
+const KVKK_NOTICE_URL = env('KVKK_NOTICE_URL') ?? null;
 
 /**
  * Google Haritalar anahtarları. Anahtar yoksa yer tutucu yazılır: yerel derleme yine de çalışır,
@@ -31,7 +61,7 @@ const GOOGLE_MAPS_ANDROID_API_KEY = env('GOOGLE_MAPS_ANDROID_API_KEY') ?? MISSIN
  * Üretim derlemesi mi? EAS profili (`EAS_BUILD_PROFILE`) ya da elle verilen `APP_VARIANT`.
  * [Varsayım] Profil adı "production"; eas.json henüz yok (bkz. README).
  */
-const IS_PRODUCTION = env('EAS_BUILD_PROFILE') === 'production' || env('APP_VARIANT') === 'production';
+const IS_PRODUCTION = APP_ENV === 'production';
 
 if (GOOGLE_MAPS_IOS_API_KEY === MISSING_KEY || GOOGLE_MAPS_ANDROID_API_KEY === MISSING_KEY) {
   if (IS_PRODUCTION) {
@@ -115,7 +145,7 @@ const LOCATION_ALWAYS =
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
-  name: 'Konum',
+  name: PROFILE.appName,
   slug: 'konum',
   scheme: 'konum',
   version: '0.1.0',
@@ -305,6 +335,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     typedRoutes: false,
   },
   extra: {
+    /** Faz 16: çalışma anı ortam kapısı (src/lib/appEnv.ts) bu değerlerle Firebase'i doğrular. */
+    appEnv: APP_ENV,
+    firebaseProjectId: FIREBASE_PROJECT_ID,
+    privacyPolicyUrl: PRIVACY_POLICY_URL,
+    kvkkNoticeUrl: KVKK_NOTICE_URL,
     googleMapsKeysConfigured: GOOGLE_MAPS_IOS_API_KEY !== MISSING_KEY && GOOGLE_MAPS_ANDROID_API_KEY !== MISSING_KEY,
     /** JS tarafı (src/lib/linkConfig.ts) gelen bağlantıyı yalnızca bu alan adıyla kabul eder. */
     linkDomain: LINK_DOMAIN,

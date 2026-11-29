@@ -25,7 +25,8 @@ import {
 } from '@konum/core';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { legalLinks } from '../../lib/appEnv';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openSystemSettings, requestPermission } from '../../services/permissions/permissionCenter';
 import { useAuthStore } from '../../state/authStore';
@@ -36,6 +37,7 @@ import { Button, cardShadow, IconButton, MIN_TOUCH, Text, useTheme, useThemePref
 import { usePermissionSnapshot } from './usePermissionSnapshot';
 
 export function PrivacyCenterScreen() {
+  const legal = useMemo(() => legalLinks(), []);
   const { colors, radius, spacing } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -171,6 +173,13 @@ export function PrivacyCenterScreen() {
           <Button title="Güvenli Dönüş" variant="secondary" onPress={() => router.push('/safe-return')} testID="privacy-safe-return" />
           <Button title="Düşme algılama ve pil tasarrufu" variant="secondary" onPress={() => router.push('/safety-power')} testID="privacy-safety-power" />
           <Button title="Güvenlik Sözleşmesi ve KVKK" variant="secondary" onPress={() => router.push('/consent')} />
+          {/* Faz 16: yayınlanan metinler (app.config PRIVACY_POLICY_URL / KVKK_NOTICE_URL; üretimde zorunlu). */}
+          {legal.privacyPolicyUrl ? (
+            <Button title="Gizlilik Politikası" variant="ghost" onPress={() => void Linking.openURL(legal.privacyPolicyUrl as string)} testID="privacy-policy-link" />
+          ) : null}
+          {legal.kvkkNoticeUrl ? (
+            <Button title="KVKK Aydınlatma Metni" variant="ghost" onPress={() => void Linking.openURL(legal.kvkkNoticeUrl as string)} testID="privacy-kvkk-link" />
+          ) : null}
           <Button
             title="Kurulum rehberini yeniden göster"
             variant="ghost"

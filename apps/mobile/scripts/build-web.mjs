@@ -34,6 +34,8 @@ const env = {
   EXPO_OFFLINE: process.env.EXPO_OFFLINE ?? '1',
   EXPO_NO_BUNDLE_SPLITTING: '1',
   NODE_ENV: 'production',
+  // Faz 16: web önizlemesi HER ZAMAN mock (bellek içi demo sunucusu); dışarıdan APP_ENV verilse bile.
+  APP_ENV: 'mock',
 };
 
 console.log('› expo export --platform web (tek paket)…');

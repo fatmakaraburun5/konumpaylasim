@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- SAHTE yapılandırma: yalnızca APP_ENV=mock (Local Emulator Suite, demo-konum). Anahtar geçersizdir. -->
+<plist version="1.0">
+<dict>
+	<key>API_KEY</key>
+	<string>demo-not-a-real-key</string>
+	<key>GCM_SENDER_ID</key>
+	<string>000000000000</string>
+	<key>BUNDLE_ID</key>
+	<string>com.konumpaylasim.app.dev</string>
+	<key>PROJECT_ID</key>
+	<string>demo-konum</string>
+	<key>STORAGE_BUCKET</key>
+	<string>demo-konum.appspot.com</string>
+	<key>DATABASE_URL</key>
+	<string>http://localhost:9000?ns=demo-konum</string>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:000000000000:ios:0000000000000000</string>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false/>
+	<key>IS_GCM_ENABLED</key>
+	<true/>
+</dict>
+</plist>

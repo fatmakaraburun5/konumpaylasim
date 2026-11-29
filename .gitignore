@@ -41,3 +41,10 @@ service-account*.json
 Thumbs.db
 .idea/
 .vscode/
+
+# Faz 16: mock (emülatör) Firebase yapılandırması sahte değerlerdir ve depoda tutulur.
+!apps/mobile/firebase/mock/google-services.json
+!apps/mobile/firebase/mock/GoogleService-Info.plist
+# Sunucu ortam dosyaları gizli değer TAŞIMAZ (gizliler Secret Manager'da); depoda tutulur.
+!backend/functions/.env.staging
+!backend/functions/.env.production
