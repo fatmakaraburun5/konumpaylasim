@@ -48,6 +48,7 @@ import {
   ZoneUpsertRequestSchema,
   // Faz 6
   FavoritesSetRequestSchema,
+  ContactPrefSetRequestSchema,
   WidgetQuickShareRequestSchema,
   WidgetTokenIssueRequestSchema,
   WidgetTokenRevokeRequestSchema,
@@ -109,6 +110,7 @@ import { emergencyContactsSet, sosAck, sosResolve, sosSend, sosUpdate } from './
 import { meetupCancel, meetupRespond, meetupShare, meetupSuggest } from './handlers/meetup';
 import { zoneDelete, zoneEventReport, zoneUpsert } from './handlers/zones';
 import { favoritesSet } from './handlers/favorites';
+import { contactPrefSet } from './handlers/contactPrefs';
 import { notifyWidgetRefresh, widgetQuickShare, widgetTokenIssue, widgetTokenRevoke } from './handlers/widget';
 import {
   consentAccept,
@@ -436,3 +438,6 @@ export const link_acl_reconciler = onDocumentWritten({ document: 'link_shares/{l
   const before = (event.data?.before?.data() as LinkShareDoc | undefined) ?? null;
   await reconcileLink(event.params.linkId, before);
 });
+
+// --- Faz 15: kişi bazlı bildirim sesi / sessiz kişi ---
+export const contact_pref_set = callable('contact_pref_set', ContactPrefSetRequestSchema, contactPrefSet);

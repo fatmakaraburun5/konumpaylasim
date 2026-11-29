@@ -104,6 +104,8 @@ export const CALLABLES = {
   recoveryChannelVerify: 'recovery_channel_verify',
   recoveryChannelRemove: 'recovery_channel_remove',
   accountMigrationManifest: 'account_migration_manifest',
+  // Faz 15
+  contactPrefSet: 'contact_pref_set',
 } as const;
 
 export type CallableName = (typeof CALLABLES)[keyof typeof CALLABLES];

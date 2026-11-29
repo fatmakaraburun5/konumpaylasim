@@ -499,6 +499,15 @@ import {
   type VerificationChannel,
   type VerificationPurpose,
 } from '@konum/core';
+import {
+  ContactPrefSetRequestSchema,
+  contactDelivery,
+  nextContactPref,
+  parseContactPrefs,
+  pushSenderOf,
+  type ContactNotifyPref,
+  type ContactPrefSetResponse,
+} from '@konum/core';
 import { z } from 'zod';
 import { botAvatarUrls, DEMO_STORAGE_BUCKET, DEMO_STORAGE_HOST, DemoAvatarStore, DemoStorageError, uriToDataUrl } from './avatars';
 import { fakeComputeRoutes, fakeReverseGeocode } from './fakeGoogle';
@@ -551,6 +560,8 @@ interface UserRec {
   // --- Faz 7 (eski kayıtlarda yok: `withPhase7` tamamlar) ---
   /** `users/{uid}.privacy` (+ RTDB aynası `privacy/{uid}`); `null` = hiç ayarlanmadı (varsayılan: pil KAPALI). */
   privacy?: PrivacySettings | null;
+  /** Faz 15: kişi bazlı bildirim tercihleri (yalnızca `contact_pref_set`). */
+  contact_prefs?: Record<UserId, ContactNotifyPref>;
 }
 
 /** Firestore `widget_tokens/{sha256(token)}` (istemciye tamamen kapalı; düz token SAKLANMAZ). */
@@ -2502,6 +2513,7 @@ export class DemoServer {
       invisible: u.invisible ?? null,
       consent: u.consent ?? null,
       privacy: u.privacy ?? null,
+      contact_prefs: { ...(u.contact_prefs ?? {}) },
     };
   }
 
@@ -2544,7 +2556,20 @@ export class DemoServer {
     };
   }
 
-  private push(uid: UserId, m: DemoPushMessage): void {
+  /** Faz 15: kişi tercihiyle bastırılan push sayısı (panel gösterir). */
+  contactDropped = 0;
+
+  private push(uid: UserId, original: DemoPushMessage): void {
+    // Faz 15: backend `sendPushToUser` ile aynı kural (rutin düşer, doğrudan sessiz, öne çıkan özel sesle).
+    const from = pushSenderOf(original.data as unknown as PushData);
+    const pref = from ? parseContactPrefs(this.db.users[uid]?.contact_prefs)[from] : undefined;
+    const d = contactDelivery(original.data.type as PushData['type'], pref, Date.now());
+    if (d.kind === 'drop') {
+      this.contactDropped++;
+      this.commit();
+      return;
+    }
+    const m: DemoPushMessage = d.kind === 'as_is' ? original : { ...original, data: { ...original.data, cn: d.kind === 'quiet' ? 'quiet' : `hi:${d.sound}` } };
     const set = this.pushListeners.get(uid);
     if (!set || set.size === 0) return;
     // FCM gecikmesi
@@ -2713,6 +2738,9 @@ export class DemoServer {
       // Faz 6
       case 'favorites_set':
         return this.favoritesSetCall(payload, uid, now);
+      // Faz 15
+      case 'contact_pref_set':
+        return this.contactPrefSetCall(payload, uid, now);
       case 'widget_token_revoke':
         return this.widgetTokenRevokeCall(payload, uid, now);
       // Faz 8
@@ -3888,6 +3916,19 @@ export class DemoServer {
     return { favorite_ids: [...u.favorite_ids] };
   }
 
+  private contactPrefSetCall(payload: unknown, uid: UserId, now: EpochMs): ContactPrefSetResponse {
+    const req = this.parse(ContactPrefSetRequestSchema, payload);
+    const u = this.db.users[uid];
+    if (!u) return fail('unauthenticated');
+    if (!this.areFriends(uid, req.friend_id)) return fail('not_friends');
+    const pref = nextContactPref({ mode: req.mode, sound: req.sound, mute_ms: req.mute_ms }, now);
+    const next = { ...(u.contact_prefs ?? {}) };
+    if (pref) next[req.friend_id] = pref;
+    else delete next[req.friend_id];
+    u.contact_prefs = next;
+    return { friend_id: req.friend_id, pref };
+  }
+
   private newWidgetToken(): string {
     const c = (globalThis as { crypto?: { getRandomValues?: (a: Uint8Array) => Uint8Array } }).crypto;
     if (!c?.getRandomValues) return fail('internal', 'Güvenli rastgele sayı üreteci yok');
@@ -4555,6 +4596,60 @@ export class DemoServer {
     const ok = this.botPublish(PEOPLE.mehmet.uid, Date.now(), true);
     this.commit();
     return ok;
+  }
+
+  // --- Faz 15 demo paneli: tünel / metro ve mola -------------------------------------------------
+
+  /**
+   * Bot tünele / metroya girer: `agoMs` önce son paketi (`sig: under`, doğruluk 160 m) gönderir ve susar. Alıcı
+   * haritasında son bilinen noktada "Sinyal zayıf / Kapalı alan" rozeti çıkar. `brk` verilirse mola paketi
+   * ("☕ Moladayım" + bitiş): rozet ÇIKMAZ.
+   */
+  botGoesDark(botId: UserId, mode: 'tunnel' | 'break', agoMs: number): boolean {
+    const now = Date.now();
+    const bot = this.db.bots[botId];
+    const s = this.db.shares[shareId(botId, DEMO_ME)];
+    if (!bot || !s || s.status !== 'active' || !hasGrant(this.grantOf(botId, DEMO_ME), 'location_view')) return false;
+    const at = now - agoMs;
+    const pos = this.botPosition(botId);
+    const extras: PacketExtras =
+      mode === 'tunnel'
+        ? { hb: this.botHb(botId), sig: 'under' }
+        : { hb: this.botHb(botId), note: '☕ Moladayım', note_exp: now + 15 * MINUTE, brk: now + 15 * MINUTE };
+    const [packet] = buildPackets(
+      { lat: pos.lat, lng: pos.lng, accuracy: mode === 'tunnel' ? 160 : 12, speed_mps: mode === 'tunnel' ? 9 : 0, heading: null, timestamp: at, mocked: false },
+      { batteryLevel: bot.battery / 100, isCharging: bot.charging },
+      botId,
+      [{ share_id: s.share_id, receiver_id: DEMO_ME, share_mode: s.share_mode, expires_at: s.expires_at }],
+      now,
+      mode === 'tunnel' ? 'automotive' : 'still',
+      extras,
+    );
+    if (!packet) return false;
+    for (const [path, value] of Object.entries(toFanoutUpdate([packet]))) {
+      const [, receiver, id] = path.split('/');
+      if (!receiver || !id) continue;
+      (this.db.live[receiver] ??= {})[id] = { ...(value as Record<string, unknown>), server_ts: at };
+    }
+    bot.offline = true;
+    bot.next_at = Number.MAX_SAFE_INTEGER;
+    this.commit();
+    return true;
+  }
+
+  /** Bot tünelden / moladan çıkar: hemen taze paket (rozet "Yeniden canlı"ya döner). */
+  botBackOnline(botId: UserId): boolean {
+    const bot = this.db.bots[botId];
+    if (!bot) return false;
+    bot.offline = false;
+    const ok = this.botPublish(botId, Date.now(), true);
+    this.commit();
+    return ok;
+  }
+
+  /** Panel: kişi tercihiyle bastırılan push sayısı + tercihlerim. */
+  contactPrefsOf(uid: UserId): Record<UserId, ContactNotifyPref> {
+    return parseContactPrefs(this.db.users[uid]?.contact_prefs);
   }
 
   // --- Faz 4 demo paneli ------------------------------------------------------------------------

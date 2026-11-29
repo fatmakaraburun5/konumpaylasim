@@ -20,6 +20,7 @@ import { EmergencyContactsSheet, type EmergencyContactsSheetHandle } from '../so
 import { givenRows, LOCATION_OFF_CONFIRM, missingRequestable, RECEIVED_STATE_TEXT, receivedRows, requestFeedback } from './accessModel';
 import { RequestPermissionButton } from './RequestPermissionButton';
 import { RequestLocationButton } from '../locationRequest/RequestLocationButton';
+import { ContactNotifyCard } from '../contactNotify/ContactNotifyCard';
 
 export function PersonPermissionsScreen({ friendId }: { friendId: UserId }) {
   const { colors, radius, spacing } = useTheme();
@@ -102,6 +103,8 @@ export function PersonPermissionsScreen({ friendId }: { friendId: UserId }) {
         <View style={card}>
           <RequestLocationButton to={friendId} name={name} />
         </View>
+
+        <ContactNotifyCard friendId={friendId} name={name} />
 
         <View style={card} testID="person-given">
           <Text variant="heading">{ACCESS_TEXT.givenTitle}</Text>

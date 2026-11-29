@@ -430,3 +430,15 @@ Ayrıntılar [`PHASE14.md`](PHASE14.md) dosyasındadır. Özet:
 
 Geçiş listesi:
 - [ ] Cihazda: Live Activity v2 düğmeleri (Güvendeyim / +15 dk), Android eylemli bildirim, gerçek hava sağlayıcısı yanıtları.
+
+## Faz 15 (uygulandı)
+
+Ayrıntılar [`PHASE15.md`](PHASE15.md) dosyasındadır. Özet:
+
+| Parça | Ne yapıldı |
+| --- | --- |
+| Sinyal rozeti | Tünel / metro / kapalı alanda son bilinen noktada "Sinyal zayıf / Kapalı alan" + son güncelleme; molada yok; sinyal gelince "Yeniden canlı". |
+| Kişi bazlı bildirim | Arkadaş başına Normal / Öne çıkar (özel ses) / Sessiz kişi (1 sa · 8 sa · süresiz); SOS ve Güvenli Dönüş her zaman çalar. |
+
+Geçiş listesi:
+- [ ] Cihazda: gerçek metro / tünel geçişinde rozet, Android ses kanalları ve iOS özel ses dosyaları.

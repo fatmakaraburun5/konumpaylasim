@@ -32,6 +32,7 @@ import {
   type LinkId,
   type ShareSession,
 } from '@konum/core';
+import { notificationSoundManager } from './contactSounds';
 import * as Notifications from './expoNotifications';
 import { Platform } from 'react-native';
 import { lightColors } from '../../ui/tokens';
@@ -128,6 +129,8 @@ export async function configureF4Channels(): Promise<void> {
 
 /** Faz 7: heads-up kanalları (IMPORTANCE_HIGH = uygulama dışındayken üstten banner). */
 export async function configureF7Channels(): Promise<void> {
+  // Faz 15: kişi bazlı kanallar (sessiz + ses başına öne çıkarma).
+  await notificationSoundManager.configureChannels().catch(() => undefined);
   await Notifications.setNotificationChannelAsync(CHANNELS.movement, {
     name: 'Varış, ayrılış ve hareket',
     description: '"Ayşe eve girdi", "Mehmet yola çıktı" gibi anlık uyarılar',
@@ -163,6 +166,10 @@ async function doConfigure(): Promise<void> {
       const isExpiry = n.request.content.categoryIdentifier === SHARE_EXPIRING_CATEGORY;
       // Faz 4: SOS (ve güvende / gördü) ön planda da afiş + ses (iOS); sessiz modda bile kritik bilgi görünür.
       const type = (n.request.content.data as { type?: unknown } | null | undefined)?.type;
+      // Faz 15: kişi bazlı tercih (sunucu `cn` işareti ya da yerel kural). Kritik türler hiç etkilenmez.
+      const cd = notificationSoundManager.deliveryFor(n.request.content.data as Record<string, unknown> | null);
+      if (cd.kind === 'drop' || cd.kind === 'quiet') return { shouldShowBanner: false, shouldShowList: cd.kind === 'quiet', shouldPlaySound: false, shouldSetBadge: false };
+      if (cd.kind === 'highlight') return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false };
       // Faz 5: bölge olayı, buluşma önerisi / yanıtı, kural paylaşımı başladı: afiş + ses.
       if (isF5PushType(type) || type === 'zone_share_started') {
         return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: type !== 'meetup_response', shouldSetBadge: false };

@@ -16,6 +16,10 @@ import type { ShareId, UserId } from './model';
 import { MINUTE, SECOND, type EpochMs } from './time';
 import { PROOF_ID_RE } from './proof';
 
+/** Faz 15: gönderen sinyal ipucu (`signalGap.ts` `signalHintOf`). Döngüsel içe aktarmayı önlemek için burada. */
+export const SIGNAL_HINTS = ['weak', 'under'] as const;
+export type SignalHint = (typeof SIGNAL_HINTS)[number];
+
 export const LIVE_PACKET_VERSION = 1 as const;
 
 /** Faz 9: paylaşım hedefinin durumu (bkz. `approach.ts`). Döngüsel içe aktarma olmasın diye burada tanımlı. */
@@ -72,6 +76,11 @@ export interface LocationPacket {
   dest_state?: DestState;
   /** Tahmini varış (dk), yalnızca `near`. */
   dest_eta?: number;
+  // --- Faz 15: isteğe bağlı (eski istemciler yok sayar) ---
+  /** Gönderenin sinyal ipucu (`signalHintOf`): `weak` kapalı alan, `under` tünel / metro. */
+  sig?: SignalHint;
+  /** Mola bitişi (sunucu saati); alıcı molada "Sinyal zayıf" rozeti göstermez. */
+  brk?: EpochMs;
 }
 
 /** Faz 3 isteğe bağlı paket alanları (kuyruk / kalp atışı). */
@@ -89,6 +98,9 @@ export interface PacketExtras {
   dest_name?: string;
   dest_state?: DestState;
   dest_eta?: number;
+  /** Faz 15: sinyal ipucu ve mola bitişi. */
+  sig?: SignalHint;
+  brk?: EpochMs;
 }
 
 export interface DeliveredLocation extends Omit<LocationPacket, 'receiver_ids'> {
@@ -136,6 +148,9 @@ export const DELIVERED_FIELDS = [
   'dest_name',
   'dest_state',
   'dest_eta',
+  // Faz 15 (isteğe bağlı)
+  'sig',
+  'brk',
 ] as const satisfies readonly (keyof DeliveredLocation)[];
 
 /** Faz 3'te eklenen, isteğe bağlı canlı paket alanları. */
@@ -388,6 +403,9 @@ export function cleanExtras(extras: PacketExtras): PacketExtras {
       }
     }
   }
+  // Faz 15: sinyal ipucu yalnızca bilinen değerle; mola bitişi yalnızca ileride ve sınır içinde (kural da denetler).
+  if (extras.sig && (SIGNAL_HINTS as readonly string[]).includes(extras.sig)) out.sig = extras.sig;
+  if (typeof extras.brk === 'number' && Number.isFinite(extras.brk) && extras.brk > 0) out.brk = Math.round(extras.brk);
   return out;
 }
 
@@ -442,6 +460,8 @@ export const LocationPacketSchema = z.object({
   dest_name: z.string().min(1).max(PACKET_F9_LIMITS.destNameMaxChars).optional(),
   dest_state: z.enum(DEST_STATES).optional(),
   dest_eta: z.number().int().min(0).max(PACKET_F9_LIMITS.destEtaMax).optional(),
+  sig: z.enum(SIGNAL_HINTS).optional(),
+  brk: z.number().int().positive().optional(),
 });
 
 /** RTDB'den okunan kopya: eksik alanlar null olur, bilinmeyen alanlar yok sayılır (ileri uyumluluk). */
@@ -474,6 +494,9 @@ export const DeliveredLocationSchema = z.object({
   dest_name: z.string().max(PACKET_F9_LIMITS.destNameMaxChars * 2).optional().catch(undefined),
   dest_state: z.enum(DEST_STATES).optional().catch(undefined),
   dest_eta: z.number().optional().catch(undefined),
+  // Faz 15
+  sig: z.enum(SIGNAL_HINTS).optional().catch(undefined),
+  brk: z.number().optional().catch(undefined),
 });
 
 /** Faz 4: alıcı tarafında gösterilecek durum notu (yoksa ya da süresi geçtiyse null). */

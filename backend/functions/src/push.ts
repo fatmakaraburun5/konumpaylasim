@@ -56,6 +56,13 @@ import {
   safeReturnStartedPushText,
   NOTIFICATION_CHANNELS_F10,
   newDevicePushText,
+  CONTACT_CHANNELS,
+  type ContactDelivery,
+  contactChannelId,
+  contactDelivery,
+  contactIosSound,
+  parseContactPrefs,
+  pushSenderOf,
 } from '@konum/core';
 import type { DocumentReference, Timestamp } from 'firebase-admin/firestore';
 import type { MulticastMessage } from 'firebase-admin/messaging';
@@ -152,8 +159,58 @@ export async function resolvePushTokens(uid: UserId): Promise<TokenRef[]> {
   return keep;
 }
 
-/** Kullanıcının token'larına gönderir; geçersiz token'ları siler. */
-export async function sendPushToUser(uid: UserId, message: PushMessage): Promise<{ sent: number; removed: number }> {
+/**
+ * Faz 15: kişi bazlı tercihe göre mesajı uyarlar (saf). `drop` → null. İstemci yerel gösterimi için `data.cn`:
+ * `quiet` | `hi:<ses>` (Android'de veri-only gelen konum isteği bunu okur).
+ */
+export function adjustPushForContact(message: PushMessage, d: ContactDelivery): PushMessage | null {
+  if (d.kind === 'drop') return null;
+  if (d.kind === 'as_is') return message;
+  const android = message.android ?? {};
+  const aps = { ...(message.apns?.payload?.aps ?? {}) } as Record<string, unknown>;
+  const n = android.notification;
+  if (d.kind === 'quiet') {
+    delete aps.sound;
+    aps['interruption-level'] = 'passive';
+    return {
+      ...message,
+      data: { ...message.data, cn: 'quiet' } as unknown as PushData,
+      android: { ...android, priority: 'normal', ...(n ? { notification: { ...n, channelId: CONTACT_CHANNELS.quiet, sound: undefined, priority: 'low' } } : {}) },
+      apns: { ...message.apns, payload: { ...message.apns?.payload, aps } },
+    };
+  }
+  aps.sound = contactIosSound(d.sound);
+  aps['interruption-level'] = 'time-sensitive';
+  return {
+    ...message,
+    data: { ...message.data, cn: `hi:${d.sound}` } as unknown as PushData,
+    android: {
+      ...android,
+      priority: 'high',
+      ...(n ? { notification: { ...n, channelId: contactChannelId(d.sound), sound: d.sound === 'default' ? 'default' : d.sound, priority: 'high' } } : {}),
+    },
+    apns: { ...message.apns, payload: { ...message.apns?.payload, aps } },
+  };
+}
+
+/** Alıcının bu gönderen için tercihi (kişi bazlı alan yoksa / okunamazsa normal). */
+async function contactDeliveryFor(uid: UserId, message: PushMessage): Promise<ContactDelivery> {
+  const from = pushSenderOf(message.data);
+  if (!from || from === uid) return { kind: 'as_is' };
+  const quick = contactDelivery(message.data.type, { mode: 'highlight', sound: 'default', muted_until: null, updated_at: 0 }, Date.now());
+  if (quick.kind === 'as_is') return quick; // kritik / sistem: belge okunmaz
+  const snap = await refs.user(uid).get().catch(() => null);
+  const prefs = parseContactPrefs(snap?.get('contact_prefs'));
+  return contactDelivery(message.data.type, prefs[from], Date.now());
+}
+
+/** Kullanıcının token'larına gönderir; geçersiz token'ları siler. Faz 15: kişi bazlı tercih uygulanır. */
+export async function sendPushToUser(uid: UserId, original: PushMessage): Promise<{ sent: number; removed: number }> {
+  const message = adjustPushForContact(original, await contactDeliveryFor(uid, original));
+  if (!message) {
+    logger.info('push kişi tercihiyle bastırıldı', { uid, type: original.data.type });
+    return { sent: 0, removed: 0 };
+  }
   const tokens = await resolvePushTokens(uid);
   if (tokens.length === 0) return { sent: 0, removed: 0 };
   if (IS_EMULATOR) {

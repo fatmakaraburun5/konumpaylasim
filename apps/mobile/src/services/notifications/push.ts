@@ -39,6 +39,7 @@ import { ensureFirebase } from '../firebase/init';
 import { deleteDeviceToken, saveDeviceToken } from '../firebase/profileRepo';
 import { resumeTracking } from '../location/resume';
 import * as Notifications from './expoNotifications';
+import { notificationSoundManager } from './contactSounds';
 import { f4ForegroundContent, localSound, routeF4Open } from './f4Push';
 import { f5ForegroundContent, isF5PushType, routeF5Open, routeF5Received } from './f5Push';
 import { f6ForegroundContent, isF6PushType, routeF6Received } from './f6Push';
@@ -139,6 +140,9 @@ function friendName(uid: UserId): string | null {
 async function showLocationRequestNotification(m: PushLike): Promise<void> {
   const c = locationRequestLocalContent(m, friendName);
   if (!c) return;
+  // Faz 15: sessize alınan kişinin isteği sessiz kanalda, öne çıkarılanınki özel sesle.
+  const pres = notificationSoundManager.localPresentation(m.data as Record<string, unknown> | undefined, { channelId: c.channelId, sound: c.categoryIdentifier ? 'default' : false, interruptionLevel: 'active' });
+  if (!pres) return;
   await Notifications.scheduleNotificationAsync({
     // Aynı istek için tek bildirim (tekrar gelirse yerini alır).
     identifier: `location-request-${c.data.request_id ?? ''}-${c.data.type}`,
@@ -146,11 +150,11 @@ async function showLocationRequestNotification(m: PushLike): Promise<void> {
       title: c.title,
       body: c.body,
       data: c.data,
-      sound: c.categoryIdentifier ? 'default' : false,
-      interruptionLevel: 'active',
+      sound: pres.sound,
+      interruptionLevel: pres.interruptionLevel ?? 'active',
       ...(c.categoryIdentifier ? { categoryIdentifier: c.categoryIdentifier } : {}),
     },
-    trigger: Platform.OS === 'android' ? { channelId: c.channelId } : null,
+    trigger: Platform.OS === 'android' ? { channelId: pres.channelId } : null,
   });
 }
 
@@ -192,10 +196,11 @@ async function handleForegroundMessage(msg: RemoteMessage): Promise<void> {
   if (isF5PushType(m.data?.type)) {
     routeF5Received(m.data);
     const f5 = f5ForegroundContent(m);
-    if (f5) {
+    const pres = f5 ? notificationSoundManager.localPresentation(m.data as Record<string, unknown> | undefined, { channelId: f5.channelId, sound: localSound(f5), interruptionLevel: f5.interruptionLevel }) : null;
+    if (f5 && pres) {
       await Notifications.scheduleNotificationAsync({
-        content: { title: f5.title, body: f5.body, data: f5.data, sound: localSound(f5), interruptionLevel: f5.interruptionLevel },
-        trigger: Platform.OS === 'android' ? { channelId: f5.channelId } : null,
+        content: { title: f5.title, body: f5.body, data: f5.data, sound: pres.sound, interruptionLevel: pres.interruptionLevel ?? f5.interruptionLevel },
+        trigger: Platform.OS === 'android' ? { channelId: pres.channelId } : null,
       });
     }
     return;

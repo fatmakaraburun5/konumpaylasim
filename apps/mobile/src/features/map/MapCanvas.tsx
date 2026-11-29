@@ -197,6 +197,7 @@ export function MapCanvas({
           freshness={f.freshness}
           batteryPct={f.location.battery_pct}
           status={f.verified?.status}
+          signal={f.signal ?? null}
           selected={f.shareId === selectedShareId}
           onPress={() => onFriendPress(f)}
           note={friendNotes?.[f.shareId] ?? null}

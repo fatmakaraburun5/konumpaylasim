@@ -136,6 +136,11 @@ import {
   type ZoneUpsertResponse,
   // Faz 6
   FavoritesSetRequestSchema,
+  ContactPrefSetRequestSchema,
+  ContactPrefSetResponseSchema,
+  type ContactPrefSetResponse,
+  type ContactNotifyMode,
+  type ContactSound,
   FavoritesSetResponseSchema,
   WidgetTokenIssueRequestSchema,
   WidgetTokenIssueResponseSchema,
@@ -535,6 +540,11 @@ export const meetupApi: MeetupApi = { meetupSuggest, meetupShare, meetupRespond,
 /** Sıralı favori listesini yazar (en çok 4; sunucu arkadaş olmayanları atar ve son listeyi döner). */
 export function favoritesSet(input: { favorite_ids: UserId[]; op_id?: string }): Promise<FavoritesSetResponse> {
   return invoke(CALLABLES.favoritesSet, FavoritesSetRequestSchema, { ...input, op_id: input.op_id ?? uuidV4() }, FavoritesSetResponseSchema);
+}
+
+/** Faz 15: kişi bazlı bildirim tercihi. */
+export function contactPrefSet(input: { friend_id: UserId; mode: ContactNotifyMode; sound: ContactSound; mute_ms: number | null; op_id?: string }): Promise<ContactPrefSetResponse> {
+  return invoke(CALLABLES.contactPrefSet, ContactPrefSetRequestSchema, { ...input, op_id: input.op_id ?? uuidV4() }, ContactPrefSetResponseSchema);
 }
 
 /** Cihaza özel widget token'ı (yalnızca bu yanıtta döner; snapshot'a girmez, yerel güvenli depoya yazılır). */

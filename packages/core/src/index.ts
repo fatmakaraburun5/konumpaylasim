@@ -65,3 +65,6 @@ export * from './powerSaver';
 export * from './mapPins';
 export * from './weather';
 export * from './sun';
+// Faz 15: tünel / metro "Sinyal zayıf / Kapalı alan" rozeti, kişi bazlı bildirim sesi / sessiz kişi
+export * from './signalGap';
+export * from './contactNotify';
